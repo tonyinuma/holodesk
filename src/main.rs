@@ -13,6 +13,8 @@ mod layout;
 mod probe;
 mod render;
 mod scene;
+#[cfg(feature = "installed")]
+mod settings;
 #[allow(unsafe_code)]
 mod tray;
 
@@ -36,7 +38,10 @@ use winit::{
 const FRAME: Duration = Duration::from_millis(16);
 const SEARCH_DELAY: Duration = Duration::from_millis(125);
 const CAPTURE_INTERVAL: Duration = Duration::from_nanos(33_333_334);
-const TITLE: &str = "HoloDesk  ·  Portable 0.5.1";
+#[cfg(feature = "installed")]
+const TITLE: &str = concat!("HoloDesk  ·  ", env!("CARGO_PKG_VERSION"));
+#[cfg(not(feature = "installed"))]
+const TITLE: &str = concat!("HoloDesk  ·  Portable ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Default)]
 struct Sources {

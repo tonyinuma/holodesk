@@ -1,6 +1,6 @@
 [package]
 name = "holodesk"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false
@@ -10,6 +10,8 @@ bytemuck = { version = "1.21", features = ["derive"] }
 fontdue = "0.9"
 glam = "0.30"
 pollster = "0.4"
+serde = { version = "1", features = ["derive"], optional = true }
+toml = { version = "0.8.23", optional = true }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 wgpu = { version = "27.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
@@ -24,6 +26,7 @@ windows = { version = "0.58", features = [
 ] }
 
 [features]
+installed = ["dep:serde", "dep:toml"]
 diagnostics = ["tiny-skia/png-format"]
 
 [profile.dev]

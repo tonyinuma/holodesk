@@ -21,6 +21,8 @@ struct Session {
 
 #[derive(Default)]
 struct App {
+    #[cfg(feature = "installed")]
+    settings: Option<crate::settings::Store>,
     proxy: Option<EventLoopProxy<Command>>,
     tray: Option<Tray>,
     preview: Option<Preview>,
@@ -56,7 +58,21 @@ impl App {
                 return result;
             }
         }
-        let Some(tray) = Tray::start(events, proxy)? else {
+        #[cfg(not(feature = "installed"))]
+        let shortcut = tray::Shortcut::Space;
+        #[cfg(feature = "installed")]
+        let shortcut = {
+            if !cfg!(feature = "diagnostics") {
+                self.settings = crate::settings::Store::open();
+            }
+            self.settings
+                .as_ref()
+                .map_or(tray::Shortcut::Space, |store| {
+                    self.session.appearance = store.data.appearance;
+                    store.data.shortcut
+                })
+        };
+        let Some(tray) = Tray::start(events, proxy, shortcut)? else {
             events.exit();
             #[cfg(feature = "diagnostics")]
             if option("--test-tray") {
@@ -128,6 +144,11 @@ impl App {
                 history: p.interaction.history,
                 excluded: p.sources.excluded,
             };
+            #[cfg(feature = "installed")]
+            if let Some(store) = &mut self.settings {
+                store.data.appearance = p.appearance;
+                store.save();
+            }
             // Dropping Preview releases the window, GPU resources, query and catalog.
         }
     }
@@ -145,6 +166,11 @@ impl App {
             Action::Change(key) => {
                 if let Some(tray) = self.tray.as_mut() {
                     if tray.change(key) {
+                        #[cfg(feature = "installed")]
+                        if let Some(store) = &mut self.settings {
+                            store.data.shortcut = key;
+                            store.save();
+                        }
                         if let Some(p) = self.preview.as_mut() {
                             p.shortcut = key;
                             p.dirty = true;

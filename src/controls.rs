@@ -1,6 +1,11 @@
 use crate::{art, Preview};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(
+    feature = "installed",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Appearance {
     pub opacity: u8,
     pub sharpness: u8,

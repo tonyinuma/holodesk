@@ -24,7 +24,10 @@ const NOTIFY: u32 = WM_APP + 121;
 const SHOW_DEMO: u32 = WM_APP + 122;
 const EXIT_ID: i32 = 110;
 const EXIT_LABEL: &str = "Ctrl+Alt+Mayús+F11";
+#[cfg(not(feature = "installed"))]
 const SINK_CLASS: &str = "HoloDesk.Portable.Tray.v5";
+#[cfg(feature = "installed")]
+const SINK_CLASS: &str = "HoloDesk.Installed.Tray";
 const SUBCLASS_ID: usize = 0x4844;
 
 #[cfg(feature = "diagnostics")]
@@ -32,6 +35,7 @@ const SUBCLASS_ID: usize = 0x4844;
 pub mod probe;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "installed", derive(serde::Serialize, serde::Deserialize))]
 pub enum Shortcut {
     Space,
     ShiftSpace,
@@ -184,7 +188,7 @@ pub fn alert(text: &str) {
         let _ = MessageBoxW(
             None,
             PCWSTR(text.as_ptr()),
-            w!("HoloDesk · Portable 0.5.1"),
+            PCWSTR(wide(crate::TITLE).as_ptr()),
             MB_OK | MB_ICONINFORMATION,
         );
     }
@@ -267,11 +271,13 @@ impl Tray {
     pub fn start(
         events: &ActiveEventLoop,
         proxy: EventLoopProxy<Command>,
+        shortcut: Shortcut,
     ) -> Result<Option<Self>, &'static str> {
+        let name = wide(&format!("Local\\{SINK_CLASS}"));
         // SAFETY: the mutex is an existence marker, not a lock. Owned closes
         // the newly returned handle even when a second invocation exits.
         let (instance, duplicate) = unsafe {
-            let mutex = CreateMutexW(None, false, w!("Local\\HoloDesk.Portable.Tray.v5"))
+            let mutex = CreateMutexW(None, false, PCWSTR(name.as_ptr()))
                 .map_err(|_| "No se pudo comprobar si HoloDesk ya está abierto.")?;
             let exists = GetLastError() == ERROR_ALREADY_EXISTS;
             (Owned::new(mutex), exists)
@@ -321,8 +327,8 @@ impl Tray {
             return Err("Ctrl+Alt+Mayús+F11 no está disponible. HoloDesk se cerró para evitar quedarse en segundo plano sin salida de emergencia.");
         }
         tray.add_icon()?;
-        if !tray.change(Shortcut::Space) {
-            alert("Ctrl+Alt+Espacio no está disponible. HoloDesk sigue en la bandeja. Haz clic derecho en su icono y elige otro atajo.");
+        if !tray.change(shortcut) {
+            alert("El atajo elegido no está disponible. HoloDesk sigue en la bandeja. Haz clic derecho en su icono y elige otro atajo.");
         }
         Ok(Some(tray))
     }
