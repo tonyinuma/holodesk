@@ -1,0 +1,39 @@
+name: HoloDesk on Windows 11
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows11.yml'
+      - 'scripts/windows11/**'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.repository == 'tonyinuma/holodesk' && github.ref == 'refs/heads/main'
+    runs-on: windows-11-arm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reuse the exact 0.6.0 package, without rebuilding or executing a file from the host.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: HoloDesk-Windows-x64
+          github-token: ${{ github.token }}
+          run-id: 51536568160
+          path: ${{ runner.temp }}/package
+      - name: Verify Windows 11 and test the original installer
+        shell: pwsh
+        run: ./scripts/windows11/Test-Package.ps1
+      - name: Save Windows 11 results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: HoloDesk-Windows11-results
+          path: ${{ runner.temp }}/windows11-test.txt
+          if-no-files-found: error
+          retention-days: 30
