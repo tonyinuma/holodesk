@@ -1,4 +1,4 @@
-# HoloDesk · Focus Portable 0.4.0
+# HoloDesk · Tray Portable 0.5.0
 
 Vista de hasta tres ventanas reales por grupo en un arco 3D para Windows 11 x64. Permite ajustar la imagen, buscar y filtrar, maximizar una ventana o colocar dos en mitades iguales y deshacer los cambios.
 
@@ -6,7 +6,16 @@ Si acabas de clonar el repositorio, sigue las [instrucciones de compilación](#c
 
 ## Primera prueba
 
-Abre `dist\HoloDesk-Focus-Portable.exe`. Prueba los deslizadores inferiores sobre los paneles de demostración. La opacidad y la nitidez se aplican al conjunto de vistas previas de HoloDesk. Las aplicaciones originales conservan su apariencia. Minimiza las aplicaciones privadas que no quieras mostrar. Pulsa **F11** para iniciar la vista en vivo. Windows puede mostrar el indicador de captura.
+1. Abre `dist\HoloDesk-Tray-Portable.exe`. El programa empieza en la bandeja, sin mostrar ventanas ni iniciar capturas. Busca el icono de tres paneles turquesa junto al reloj o en la flecha de iconos ocultos.
+2. Minimiza las aplicaciones privadas que quieras mantener fuera de la vista. Pulsa **Ctrl+Alt+Espacio** desde otra aplicación para abrir la superposición. Windows puede mostrar el indicador de captura.
+3. Repite el atajo para volver a la bandeja. Se detienen las capturas y se liberan la ventana y los recursos gráficos de la vista. El perfil, los ajustes, las exclusiones y el historial de deshacer siguen disponibles.
+4. Para cerrar el proceso, haz clic derecho sobre el icono y elige **Salir de HoloDesk**. También puedes usar **Ctrl+Alt+Mayús+F11** desde cualquier aplicación.
+
+## Menú de la bandeja
+
+Un clic abre la vista de ventanas. El clic derecho ofrece acceso a la demostración, los ajustes, el historial de distribución y la salida. Elige **Demostración y ajustes** para probar la opacidad y nitidez con paneles sintéticos. Los controles solo cambian las vistas previas. Volver a ejecutar la portable abre la demostración de la instancia existente. Para iniciarla directamente puedes usar `.\dist\HoloDesk-Tray-Portable.exe --demo`.
+
+Puedes cambiar el atajo global de activación a **Ctrl+Mayús+Espacio** o **Ctrl+Alt+F10**, o seleccionar **Sin atajo**. La salida de emergencia permanece disponible. Si una combinación está ocupada, se mantiene la anterior. Si el atajo inicial está ocupado, utiliza el menú para elegir otro. Si falta la salida de emergencia o el icono, la aplicación avisa y se cierra. Si Windows deniega el foco, se muestra la demostración sin captura. Activa esa ventana y pulsa F11.
 
 ## Buscar y filtrar
 
@@ -22,13 +31,13 @@ Pulsa **F2** o haz clic en el perfil de arriba a la izquierda para pasar al sigu
 | Comunicación | Aplicaciones de mensajería, correo y reuniones, además de páginas reconocidas por su título, como Gmail |
 | Al frente | Las tres primeras ventanas admitidas al abrir o actualizar la vista. La búsqueda se limita a ese grupo |
 
-Las reglas son locales y pueden equivocarse. Vuelve a **Todas** si falta una aplicación. Se consulta el título actual de la ventana, sin inspeccionar pestañas en segundo plano ni el contenido de documentos. Las minimizadas se excluyen de todos los perfiles. Las pulsaciones solo se procesan dentro de HoloDesk. La consulta y los datos de búsqueda se descartan al salir de la superposición. El perfil, los ajustes visuales, las exclusiones y el historial de distribución duran hasta cerrar el programa.
+Las reglas son locales y pueden equivocarse. Vuelve a **Todas** si falta una aplicación. Se consulta el título actual de la ventana, sin inspeccionar pestañas en segundo plano ni el contenido de documentos. Las minimizadas se excluyen de todos los perfiles. Windows notifica las combinaciones globales registradas. La búsqueda solo recibe texto con la vista enfocada. La consulta y los datos de búsqueda se descartan al salir de la superposición.
 
 ## Organizar ventanas
 
 1. **Maximizar una ventana.** En la vista en vivo, haz clic en el panel. También puedes centrarlo con las flechas y pulsar Enter. Si ya hay marcas, cancélalas antes de maximizar.
 2. **Dividir la pantalla.** Usa Ctrl+clic en la ventana de la izquierda, marcada en verde, y después en la de la derecha, marcada en naranja. Puedes pasar de grupo con Tab. Pulsa Enter o el botón verde de reparto. Se usa el área de trabajo del monitor de HoloDesk, dejando espacio para la barra de tareas.
-3. **Deshacer.** HoloDesk se minimiza al aplicar un cambio. Vuelve a HoloDesk desde la barra de tareas o con Alt+Tab. Pulsa el botón **Deshacer** o **Ctrl+Z dentro de HoloDesk**. En otra aplicación, Ctrl+Z pertenece a esa aplicación. Cada acción se revierte completa, incluidas ambas ventanas de un reparto.
+3. **Deshacer.** Al aplicar un cambio, HoloDesk vuelve a la bandeja. Haz clic derecho en el icono y elige **Deshacer distribución** o abre de nuevo la vista y pulsa **Ctrl+Z dentro de HoloDesk**. En otra aplicación, Ctrl+Z pertenece a esa aplicación. Cada acción se revierte completa, incluidas ambas ventanas de un reparto.
 
 El historial guarda hasta diez acciones en memoria. Cerrar HoloDesk lo descarta y mantiene las ventanas en su posición actual. Deshaz los cambios antes de cerrar si quieres recuperar la distribución inicial.
 
@@ -49,18 +58,21 @@ Si Windows solicita permisos de administrador, cancela. La portable no requiere 
 | F3 o Cristal | Hace más transparentes las zonas uniformes muy claras u oscuras y conserva el contraste en los bordes |
 | F4 o Restablecer | Recupera los ajustes visuales de inicio y apaga Cristal |
 | F11 | Inicia la vista real o detiene las capturas y vuelve a la demostración |
+| Ctrl+Alt+Espacio | Atajo global inicial para abrir la vista o volver a la bandeja |
 | Escribir o F2 | Busca o cambia de perfil en la vista en vivo. Ambos limpian las marcas y vuelven al primer grupo |
 | Retroceso | Borra un carácter. Ctrl+Retroceso o el botón × borran toda la búsqueda |
 | Tab | Pasa al siguiente grupo de hasta tres ventanas, si lo hay |
 | F5 | Descarta las marcas, vuelve a buscar ventanas y regresa al primer grupo |
 | F8 | Excluye el panel centrado durante esta ejecución. Cierra y vuelve a abrir HoloDesk para restablecer la lista |
-| Alt+Tab | Al perder el foco, la superposición detiene las capturas y vuelve a la ventana de demostración |
-| Esc | Primero borra la búsqueda si la hay. Sin búsqueda vuelve a la demostración. Desde la demostración cierra HoloDesk |
-| Alt+F4 | Cierra HoloDesk cuando tiene el foco |
+| Alt+Tab en la vista en vivo | Al perder el foco se detienen las capturas y se vuelve a la bandeja |
+| Esc | Primero borra la búsqueda si la hay. Sin búsqueda devuelve HoloDesk a la bandeja |
+| Minimizar o botón × de la ventana | Devuelve HoloDesk a la bandeja |
+| Ctrl+Q o Alt+F4 | Cierra HoloDesk cuando tiene el foco |
+| Ctrl+Alt+Mayús+F11 | Salida global de emergencia, incluso en la bandeja |
 
 Si una aplicación no acepta la mitad de la pantalla, HoloDesk intenta revertir lo que hubiera alcanzado a mover. Si una ventana se cierra, Deshacer omite esa ventana y restaura las restantes. Si una ventana está minimizada, bloqueada o su monitor no está disponible, restaura la ventana o el monitor y vuelve a intentarlo. Evita mover manualmente una ventana entre la operación y su deshacer, porque se usará el estado guardado.
 
-El reparto ajusta la geometría de dos ventanas y no crea un grupo persistente de Windows Snap. Se recuperan tamaño, posición y estado normal o maximizado. El foco final depende de Windows. No hay atajos globales, bandeja, inicio con Windows, telemetría ni escritura de preferencias. Para retirar la portable, ciérrala y elimina la copia del ejecutable. Las herramientas de desarrollo se administran por separado.
+El reparto ajusta la geometría de dos ventanas y no crea un grupo persistente de Windows Snap. Se recuperan tamaño, posición y estado normal o maximizado. El foco final depende de Windows. La portable solo reside en la bandeja mientras esté ejecutándose. No hay inicio con Windows, telemetría ni escritura de preferencias. Para retirarla, elige **Salir de HoloDesk** y elimina la copia del ejecutable. Las herramientas de desarrollo se administran por separado.
 
 ## Privacidad y límites
 
@@ -76,7 +88,7 @@ El proyecto usa Rust estable x64 MSVC, las herramientas de C++ para Visual Studi
 cargo fmt --check
 cargo clippy --release --locked --all-targets --all-features -j 2 -- -D warnings
 .\scripts\portable.ps1
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\dist\HoloDesk-Focus-Portable.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\dist\HoloDesk-Tray-Portable.exe'
 ```
 
 El script prueba la geometría y la navegación, compila en modo release con el runtime de MSVC integrado, verifica el arranque gráfico oculto y copia el ejecutable y su huella en `dist`. No ejecuta ningún instalador.
@@ -100,6 +112,12 @@ La prueba de distribución crea dos ventanas temporales propias. Comprueba los f
 
 ```powershell
 cargo run --release --locked --features diagnostics -j 2 -- --test-layout
+```
+
+Con la portable cerrada, la prueba de bandeja registra temporalmente los atajos y el icono. Usa mensajes internos y ventanas sintéticas para verificar conflictos de atajos, recuperación del icono, sesión y limpieza. No envía pulsaciones a otras aplicaciones.
+
+```powershell
+cargo run --release --locked --features diagnostics -j 2 -- --test-tray
 ```
 
 Consulta [el plan y los criterios de seguridad](SPEC.md) antes de añadir el instalador.
