@@ -127,3 +127,18 @@ Confirm-Check (!(Test-Path -LiteralPath $data) -and $null -eq (Get-StartupValue)
 Confirm-Check ((Get-Content -LiteralPath $sentinel) -eq 'private fixture' -and @(Get-ChildItem -LiteralPath $root -Force).Count -eq 1) 'Only the unrelated file was retained'
 Remove-Item -LiteralPath $sentinel
 [IO.Directory]::Delete($root)
+
+# Use the Windows desktop .NET UI Automation assemblies only inside the VM.
+function Invoke-DialogTest([string]$Mode) {
+    & powershell.exe -NoLogo -NoProfile -STA -NonInteractive -File "$PSScriptRoot\Test-Wizard.ps1" -Mode $Mode
+    if ($LASTEXITCODE -ne 0) { throw "Wizard test failed: $Mode" }
+}
+Invoke-DialogTest Cancel
+Confirm-Removed
+Confirm-Check (!(Test-Path -LiteralPath $root) -and $null -eq (Get-StartupValue)) 'Wizard cancellation left no installation'
+Invoke-DialogTest Install
+Confirm-Installed
+Confirm-Check ($null -eq (Get-StartupValue)) 'Wizard defaults left startup disabled'
+Invoke-DialogTest Uninstall
+Confirm-Removed
+Confirm-Check (!(Test-Path -LiteralPath $root) -and !(Test-Path -LiteralPath $data) -and $null -eq (Get-StartupValue)) 'Interactive uninstall left no program, preferences or startup entry'
