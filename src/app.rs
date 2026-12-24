@@ -243,6 +243,7 @@ impl ApplicationHandler<Command> for App {
         }
         if let Err(e) = self.command(events, cmd) {
             self.fail(events, e);
+            #[cfg(feature = "diagnostics")]
             return;
         }
         #[cfg(feature = "diagnostics")]

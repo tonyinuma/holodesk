@@ -105,6 +105,18 @@ $alternate = Join-Path $env:RUNNER_TEMP 'UnexpectedDirectory'
 Invoke-Package $setup "/DIR=""$alternate""" -Reject
 Confirm-Condition (!(Test-Path $alternate) -and !(Test-Path $key)) 'Alternate directory rejected'
 
+$junctionTarget = Join-Path $env:RUNNER_TEMP 'HoloDesk-empty-target'
+$null = New-Item -ItemType Directory -Path $junctionTarget
+$null = New-Item -ItemType Junction -Path $root -Target $junctionTarget
+Invoke-Package $setup -Reject
+Confirm-Condition (@(Get-ChildItem -LiteralPath $junctionTarget -Force).Count -eq 0 -and !(Test-Path $key)) 'Installation refuses junctions'
+if ((Get-Item -LiteralPath $root).LinkType -ne 'Junction') { throw 'Expected a junction' }
+[IO.Directory]::Delete($root)
+Set-Content -LiteralPath $link -Value 'foreign-link'
+Invoke-Package $setup -Reject
+Confirm-Condition ((Get-Content -LiteralPath $link) -eq 'foreign-link' -and !(Test-Path $key)) 'Pre-existing unrelated Start link is not overwritten'
+Remove-Item -LiteralPath $link
+
 Invoke-Package $fixture '/TASKS="startup"'
 Confirm-Installed '0.5.99'
 Confirm-Condition ((Get-Startup) -ceq ('"' + $binary + '"')) 'Optional per-user startup points to the quoted installed path'
@@ -156,5 +168,6 @@ Confirm-Removed
 Confirm-Condition ((Get-Startup) -eq 'unrelated-placeholder' -and (Get-Content -LiteralPath $config) -eq 'foreign') 'Foreign startup and unrecognized config preserved'
 Remove-ItemProperty -LiteralPath $run -Name HoloDesk
 Confirm-Condition ((Get-FileHash -LiteralPath $portable).Hash -eq $payload) 'Independent copy outside the installation unchanged'
+Confirm-Condition (![Threading.Mutex]::TryOpenExisting('Local\HoloDesk.Installed.Tray', [ref]$busy)) 'No installed instance lock remains'
 Confirm-Condition ($baseline -ceq ((Get-SystemState) -join "`n")) 'Other startup values, user environment and desktop settings unchanged'
 Confirm-Condition ((Get-FileHash -LiteralPath $setup).Hash -eq $hash) 'Artifact SHA256 matches the tested installer'
