@@ -40,3 +40,28 @@ jobs:
         run: cargo test --locked --release --features installed
       - name: Build installed edition
         run: ./scripts/build-installed.ps1
+      - name: Verify and prepare Inno Setup on the disposable runner
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runners only' }
+          $tool = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'Inno'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $tool
+          if ((Get-FileHash -LiteralPath $tool).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Unexpected download hash' }
+          $sig = Get-AuthenticodeSignature -LiteralPath $tool
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Pyrsys B\.V\.') { throw 'Unexpected signature' }
+          $p = Start-Process -FilePath $tool -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -WindowStyle Hidden -PassThru -Wait
+          if ($p.ExitCode) { throw 'Could not prepare Inno Setup' }
+      - name: Package application and upgrade fixture
+        run: ./scripts/setup.ps1 -Compiler "$env:RUNNER_TEMP\Inno\ISCC.exe" -TestUpgrade
+      - name: Test install, repair, upgrade and uninstall
+        run: ./installer/Test-Installation.ps1
+      - name: Retain the exact tested installer and evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: HoloDesk-Windows-x64
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            dist/HoloDesk-Setup.exe
+            dist/HoloDesk-Setup.exe.sha256
+            dist/installation-test.txt
