@@ -35,7 +35,9 @@ while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 35) {
     $owners = @($loader.Id)
     $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($loader.Id)"
     foreach ($child in $children) {
-        if ($child.Name -match '^(HoloDesk-Setup|unins\d+)\.(tmp|exe)$') {
+        # Inno uses a different temporary helper during removal.
+        $helper = if ($Mode -eq 'Uninstall') { '_unins.tmp' } else { 'HoloDesk-Setup.tmp' }
+        if ($child.Name -eq $helper) {
             $owners += [int]$child.ProcessId
         }
     }
