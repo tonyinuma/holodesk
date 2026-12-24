@@ -4,7 +4,15 @@ HoloDesk muestra una vista de tareas en primera persona sobre el escritorio de W
 
 **Orden de entrega obligatorio.** Se conservan la demostración `HoloDesk-Portable.exe` y la fase 2 `HoloDesk-Live-Portable.exe`. La distribución de ventanas se prueba en `HoloDesk-Layout-Portable.exe`. Solo tras validar la versión portable y obtener la autorización del usuario podrá instalarse `HoloDesk-Setup.exe` en su Windows. Compilar o probar el proyecto nunca inicia el instalador.
 
-## Fase 5 · Bandeja portable
+## Fase 5.1 · Vista compacta portable
+
+La prueba actual usa `dist\HoloDesk-Compact-Portable.exe` (0.5.1). Se conserva la portable anterior. El instalador sigue pendiente. Al abrir, el perfil **Todas** muestra las ventanas admitidas y un engranaje arriba a la derecha. Al hacer clic se despliegan los ajustes y una guía breve de teclas. El primer clic fuera del panel solo lo cierra. El clic derecho en el engranaje invoca el menú nativo de la bandeja. La búsqueda aparece al escribir. Esc cierra los ajustes, luego borra la consulta y finalmente vuelve a la bandeja.
+
+Hasta tres ventanas forman un arco. A partir de cuatro, las tarjetas se organizan en filas. Tab recorre los resultados. La aplicación adquiere miniaturas temporales por lotes y mantiene hasta tres capturas simultáneas. Las miniaturas se descartan al salir de la vista. Las minimizadas se identifican por aplicación y título, sin abrirlas ni iniciar su captura. Solo una acción confirmada puede restaurarlas. El historial conserva su estado anterior para deshacer. Siguen vigentes las exclusiones de privacidad y de ventanas auxiliares.
+
+Las pruebas de esta edición incluyeron una escena de cinco paneles en Intel y NVIDIA, maximizar y repartir una ventana minimizada y deshacer ambos cambios. Explorer reconoció el icono. Se comprobó con ratón el menú desde el engranaje, el cambio a Ctrl+Alt+F10 y la vuelta a Ctrl+Alt+Espacio. Ambos atajos abrieron la vista desde otra aplicación. La prueba local mostró cuatro resultados, uno minimizado, y recuperó **Todas** tras cerrar con **Navegadores** activo.
+
+## Fase 5 · Bandeja portable 0.5.0
 
 La versión 0.5 se prueba con `dist\HoloDesk-Tray-Portable.exe`. El instalador sigue pendiente de aprobación. La ejecución manual abre una única instancia por sesión de Windows con una ventana auxiliar invisible para los mensajes de la bandeja. Un segundo arranque solicita la demostración a la instancia existente. La opción `--demo` permite abrirla desde el inicio.
 
@@ -22,7 +30,7 @@ La edición 0.4 se distribuye como `dist\HoloDesk-Focus-Portable.exe`, independi
 
 Al abrir F11 o pulsar F5 se comprueban los permisos y exclusiones antes de crear un índice temporal en memoria. Se usa solo el título de la ventana, limitado a 1023 unidades UTF-16, y el nombre base del proceso. La consulta acepta hasta 80 caracteres. Ni el título de HoloDesk ni el historial de distribución incluyen la consulta o los títulos ajenos. Perder el foco o cerrar la vista descarta el índice, la búsqueda y cualquier inicio de captura pendiente.
 
-F2 alterna entre Todas, Trabajo, Navegadores, Comunicación y Al frente. Se aplican reglas locales por ejecutable y, en navegadores, por título. Al frente se limita a las tres primeras ventanas admitidas al actualizar. Por privacidad se omiten de inmediato todas las minimizadas, sin registrar tiempos de actividad. La portable no guarda preferencias ni lee un archivo de perfiles.
+F2 alterna entre Todas, Trabajo, Navegadores, Comunicación y Al frente. Se aplican reglas locales por ejecutable y, en navegadores, por título. Al frente se limita a las tres primeras ventanas admitidas al actualizar. En la 0.4 se omitían de inmediato todas las minimizadas, sin registrar tiempos de actividad. La portable no guarda preferencias ni lee un archivo de perfiles.
 
 Cambiar el filtro o editar la consulta limpia las marcas. Si cambia el grupo visible, se liberan sus capturas antes de iniciar otras. La lista se filtra al escribir y el reinicio se aplaza 125 ms para agrupar pulsaciones consecutivas. No hay capturas para una búsqueda vacía de resultados. Se conservan grupos de hasta tres paneles y Tab permite recorrer más coincidencias. F8 excluye e Inicio centra, dejando libres las letras para buscar. Esc borra primero la consulta. F11 permite volver directamente a la demostración.
 
@@ -62,7 +70,7 @@ Windows x64, Rust estable, edición 2021, MSVC y SDK de Windows 11. Para la capt
 1. **Interfaz y renderizado.** `winit 0.30`, `wgpu 27` sobre DX12, DirectComposition con `DxgiFromVisual` y `PreMultiplied` validado en tiempo de ejecución. El backend DX12 de wgpu 24 expone solo superficies opacas. Cámara de perspectiva con `glam`, mallas cilíndricas con al menos 32 segmentos por panel, textura filtrada, bordes suaves y realce cian. Ratón y flechas orientan la cámara, rueda ajusta zoom. Separar la escena de la integración con Windows.
 2. **Captura.** Abstraer la fuente de cada panel. Probar `windows-capture` o el crate `windows` con Windows.Graphics.Capture. Comparar adaptadores Intel y NVIDIA. Validar sincronización y transferencia D3D11 a DX12 en la misma GPU antes de afirmar que se evita la copia. Empezar por una ventana de prueba, luego tres a 30 FPS y medir antes de ampliar a siete. Usar un marcador si una ventana se minimiza, cierra o no permite captura.
 3. **Interacción.** Intersección de rayos y paneles curvos. Clic o Enter para confirmar una ventana. Ctrl+clic marca hasta dos, Enter confirma el reparto 50/50. Aplicar `GetWindowPlacement`, `SetWindowPlacement`, `ShowWindow` y `SetWindowPos` solo sobre las elegidas. Ofrecer Deshacer y probar el fallo parcial.
-4. **Filtro y legibilidad.** Excluir ventanas invisibles, propias, protegidas, sin título, herramientas flotantes y Program Manager. Priorizar el centro. En la portable se omiten las minimizadas desde el inicio. Evaluar ampliar a siete paneles y permitir perfiles personalizados en el futuro. Búsqueda por título o proceso. Opacidad de 0,15 a 1,0, valor inicial 0,85, transparencia por luminancia desactivada por defecto y brillo de selección. Verificar nitidez con texto real y mipmaps al reducir.
+4. **Filtro y legibilidad.** Excluir ventanas invisibles, propias, protegidas, sin título, herramientas flotantes y Program Manager. Priorizar el centro. Desde la 0.5.1, mostrar las minimizadas como tarjetas sin capturar su contenido. Evaluar perfiles personalizados en el futuro. Búsqueda por título o proceso. Opacidad de 0,15 a 1,0, valor inicial 0,85, transparencia por luminancia desactivada por defecto y brillo de selección. Verificar nitidez con texto real y mipmaps al reducir.
 5. **Preferencias.** Solo en la edición instalada, guardar `%APPDATA%\HoloDesk\config.toml` con serde y toml. Validar límites, recuperar valores predeterminados ante datos corruptos sin sobrescribir el original. Registros opcionales locales, acotados y desactivados inicialmente.
 
 ## Instalador y desinstalación

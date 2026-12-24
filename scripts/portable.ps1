@@ -19,7 +19,7 @@ try {
     }
     if ($test.ExitCode -ne 0) { throw "DX12 self-test failed ($($test.ExitCode))." }
     $null = New-Item -ItemType Directory -Path 'dist' -Force
-    $destination = 'dist\HoloDesk-Tray-Portable.exe'
+    $destination = 'dist\HoloDesk-Compact-Portable.exe'
     Copy-Item -LiteralPath $binary -Destination $destination -Force
     $digest = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
     $filename = Split-Path -Path $destination -Leaf
