@@ -36,7 +36,7 @@ use winit::{
 const FRAME: Duration = Duration::from_millis(16);
 const SEARCH_DELAY: Duration = Duration::from_millis(125);
 const CAPTURE_INTERVAL: Duration = Duration::from_nanos(33_333_334);
-const TITLE: &str = "HoloDesk  ·  Portable 0.5";
+const TITLE: &str = "HoloDesk  ·  Portable 0.5.1";
 
 #[derive(Default)]
 struct Sources {
@@ -44,17 +44,22 @@ struct Sources {
     pending: Option<Instant>,
     targets: Vec<capture::Target>,
     excluded: Vec<capture::Target>,
-    page: usize,
+    groups: Vec<Vec<usize>>,
+    streaming: Vec<usize>,
+    minimized: Vec<bool>,
+    advance: Option<Instant>,
+    check_state: Option<Instant>,
     worker: Option<capture::Worker>,
     frames: u64,
 }
 
 impl Sources {
-    fn pages(&self) -> usize {
-        self.targets.len().div_ceil(scene::PANELS).max(1)
-    }
-    fn slots(&self) -> capture::Page {
-        capture::page(&self.targets, self.page)
+    fn slots(&self) -> Vec<Option<capture::Target>> {
+        if self.targets.len() <= scene::PANELS {
+            capture::page(&self.targets, 0).to_vec()
+        } else {
+            self.targets.iter().copied().map(Some).collect()
+        }
     }
 }
 
@@ -71,6 +76,9 @@ struct Preview {
     drag: Option<Slider>,
     next_capture: Instant,
     dismiss: bool,
+    settings: bool,
+    request_menu: bool,
+    cycle_shortcut: bool,
     shortcut: tray::Shortcut,
     #[cfg(feature = "diagnostics")]
     synthetic: bool,
@@ -111,6 +119,9 @@ impl Preview {
             drag: None,
             next_capture: Instant::now(),
             dismiss: false,
+            settings: false,
+            request_menu: false,
+            cycle_shortcut: false,
             shortcut: tray::Shortcut::Off,
             #[cfg(feature = "diagnostics")]
             synthetic: false,
@@ -120,6 +131,11 @@ impl Preview {
     fn stop_capture(&mut self) {
         self.sources.pending = None;
         self.sources.worker = None;
+        self.sources.groups.clear();
+        self.sources.streaming.clear();
+        self.sources.minimized.clear();
+        self.sources.advance = None;
+        self.sources.check_state = None;
         self.renderer.clear_live();
     }
 
@@ -135,7 +151,6 @@ impl Preview {
         }
         self.sources.search.entries = capture::catalog(&self.sources.excluded);
         self.sources.targets = self.sources.search.results(&self.sources.excluded);
-        self.sources.page = 0;
         self.start_page(false);
     }
 
@@ -143,7 +158,6 @@ impl Preview {
         self.interaction.reset();
         let old = self.sources.slots();
         self.sources.targets = self.sources.search.results(&self.sources.excluded);
-        self.sources.page = 0;
         if old != self.sources.slots() {
             self.stop_capture();
             self.start_page(true);
@@ -167,11 +181,14 @@ impl Preview {
         self.refilter();
     }
 
-    fn next_page(&mut self) {
-        if self.sources.pages() > 1 {
-            self.stop_capture();
-            self.sources.page = (self.sources.page + 1) % self.sources.pages();
-            self.start_page(false);
+    fn next_panel(&mut self) {
+        let n = self.scene.slots.len();
+        for d in 1..=n {
+            let i = (self.scene.selected + d) % n;
+            if self.scene.slots[i] {
+                self.scene.selected = i;
+                break;
+            }
         }
     }
 
@@ -182,11 +199,24 @@ impl Preview {
         self.scene = Scene::default();
         self.scene.pointer = pointer;
         self.scene.overlay = true;
-        self.scene.slots = slots.map(|s| s.is_some());
-        if defer && !self.sources.targets.is_empty() {
-            self.sources.pending = Some(Instant::now() + SEARCH_DELAY);
+        self.scene.slots = slots.iter().map(Option::is_some).collect();
+        self.scene.marks = vec![0; slots.len()];
+        if slots.len() > scene::PANELS {
+            self.scene.selected = 0;
+        }
+        self.sources.minimized = slots
+            .iter()
+            .map(|t| t.is_some_and(|t| t.minimized()))
+            .collect();
+        if self.sources.targets.is_empty() {
+            self.sources.check_state = None;
         } else {
-            self.open_streams();
+            self.sources.check_state = Some(Instant::now() + Duration::from_millis(450));
+            if defer {
+                self.sources.pending = Some(Instant::now() + SEARCH_DELAY);
+            } else {
+                self.open_streams();
+            }
         }
         self.sources.frames = 0;
         self.status();
@@ -195,8 +225,51 @@ impl Preview {
 
     fn open_streams(&mut self) {
         self.sources.pending = None;
-        self.sources.worker = capture::Worker::start(self.renderer.gpu, self.sources.slots());
+        let mut eligible = Vec::new();
+        for (i, t) in self.sources.slots().into_iter().enumerate() {
+            let Some(t) = t else { continue };
+            let minimized = self.sources.minimized[i];
+            if let Some(entry) = self.sources.search.entries.iter().find(|e| e.target == t) {
+                self.renderer.card(i, &entry.title, &entry.app, minimized);
+            }
+            if !minimized {
+                eligible.push(i);
+            }
+        }
+        // Collect a small still from each background group first. Only the
+        // first three unminimized sources keep their streams open.
+        self.sources.groups = eligible.chunks(scene::PANELS).map(|g| g.to_vec()).collect();
+        self.start_group();
+        self.dirty = true;
+    }
+
+    fn start_group(&mut self) {
+        self.sources.worker = None;
+        self.sources.advance = None;
+        let slots = self.sources.slots();
+        while let Some(group) = self.sources.groups.pop() {
+            let targets = std::array::from_fn(|i| group.get(i).and_then(|&slot| slots[slot]));
+            if let Some(worker) = capture::Worker::start(self.renderer.gpu, targets) {
+                self.sources.streaming = group;
+                self.sources.worker = Some(worker);
+                if !self.sources.groups.is_empty() {
+                    self.sources.advance = Some(Instant::now() + Duration::from_millis(600));
+                }
+                break;
+            }
+        }
         self.next_capture = Instant::now();
+    }
+
+    fn check_windows(&mut self) {
+        let changed = self.sources.slots().iter().enumerate().any(|(i, t)| {
+            t.is_some_and(|t| !t.listable() || t.minimized() != self.sources.minimized[i])
+        });
+        if changed {
+            self.refresh();
+        } else {
+            self.sources.check_state = Some(Instant::now() + Duration::from_millis(450));
+        }
     }
 
     fn status(&self) {
@@ -208,12 +281,11 @@ impl Preview {
             return;
         }
         self.window.set_title(&format!(
-            "HoloDesk  ·  {}  ·  Resultados {}  ·  Activas {}  ·  Grupo {}/{}  ·  Cuadros {}  ·  F11 Volver",
+            "HoloDesk  ·  {}  ·  Resultados {}  ·  Activas {}  ·  Minimizadas {}  ·  Cuadros {}  ·  F11 Volver",
             self.sources.search.profile.label(),
             self.sources.targets.len(),
             self.renderer.active_count(),
-            self.sources.page + 1,
-            self.sources.pages(),
+            self.sources.minimized.iter().filter(|m|**m).count(),
             self.sources.frames
         ));
     }
@@ -229,12 +301,26 @@ impl Preview {
                 if !frame.pixels.is_empty() {
                     self.sources.frames += 1;
                 }
-                self.renderer.upload(i, frame);
+                self.renderer.upload(self.sources.streaming[i], frame);
                 self.dirty = true;
             })
             .is_err()
         {
-            self.stop_capture();
+            self.sources.worker = None;
+            self.start_group();
+            self.dirty = true;
+        } else if self.sources.advance.is_some_and(|end| {
+            Instant::now() >= end
+                || self
+                    .sources
+                    .streaming
+                    .iter()
+                    .all(|&i| self.renderer.available(i))
+        }) {
+            for &slot in &self.sources.streaming {
+                self.renderer.freeze(slot);
+            }
+            self.start_group();
             self.dirty = true;
         }
         if self.renderer.active_count() != count || self.sources.frames / 30 != previous / 30 {
@@ -248,6 +334,7 @@ impl Preview {
             return;
         }
         self.scene.overlay = enabled;
+        self.settings = false;
         self.drag = None;
         self.scene.pointer = None;
         if enabled {
@@ -260,7 +347,7 @@ impl Preview {
             self.sources.search.entries.clear();
             self.sources.search.query = String::new();
             self.sources.targets.clear();
-            self.sources.page = 0;
+            self.sources.search.profile = filter::Profile::All;
             self.interaction.reset();
             self.scene = Scene::default();
             self.sync_controls();
@@ -290,6 +377,11 @@ impl Preview {
         let typing = live && !ctrl;
         match key {
             Key::Named(NamedKey::Escape) if repeat => (),
+            Key::Named(NamedKey::Escape) if self.settings => {
+                self.settings = false;
+                self.drag = None;
+            }
+            Key::Named(NamedKey::Enter) if self.settings => (),
             Key::Named(NamedKey::Escape) if live && !self.sources.search.query.is_empty() => {
                 self.clear_query()
             }
@@ -308,7 +400,7 @@ impl Preview {
             }
             Key::Named(NamedKey::F11) if !repeat => self.overlay(!self.scene.overlay),
             Key::Named(NamedKey::F5) if self.scene.overlay && !repeat => self.refresh(),
-            Key::Named(NamedKey::Tab) if live && !repeat => self.next_page(),
+            Key::Named(NamedKey::Tab) if live && !repeat => self.next_panel(),
             Key::Named(NamedKey::F2) if live && !repeat => self.next_profile(),
             Key::Named(NamedKey::F3) if !repeat => self.appearance.glass = !self.appearance.glass,
             Key::Named(NamedKey::F4) => self.appearance = Appearance::default(),
@@ -355,9 +447,13 @@ impl Preview {
             Key::Named(NamedKey::ArrowUp) => self.scene.zoom_by(1.),
             Key::Named(NamedKey::ArrowDown) => self.scene.zoom_by(-1.),
             Key::Named(NamedKey::Home) | Key::Character("r" | "R") if !ctrl => {
-                let (overlay, slots) = (self.scene.overlay, self.scene.slots);
+                let (overlay, slots) = (self.scene.overlay, std::mem::take(&mut self.scene.slots));
                 self.scene = Scene::default();
                 self.scene.overlay = overlay;
+                self.scene.marks = vec![0; slots.len()];
+                if slots.len() > scene::PANELS {
+                    self.scene.selected = 0;
+                }
                 self.scene.slots = slots;
             }
             _ => {}
@@ -371,15 +467,20 @@ impl Preview {
         self.renderer.verify()?;
         let scale = Scene::hud_scale(self.renderer.aspect());
         let at = |x: f32, y: f32| Some(Vec2::new(x / 800. - 1., 1. - y / 450.) / scale);
-        self.scene.pointer = at(150., 785.);
+        self.scene.pointer = at(1542., 57.);
         self.click();
-        self.scene.pointer = at(520., 785.);
+        if !self.settings {
+            return Err("No se abrieron los ajustes".into());
+        }
+        self.scene.pointer = at(1190., 243.);
+        self.click();
+        self.scene.pointer = at(1560., 243.);
         self.drag_slider();
         self.drag = None;
-        self.scene.pointer = at(741., 785.);
+        self.scene.pointer = at(1358., 308.);
         self.click();
         self.drag = None;
-        self.scene.pointer = at(1040., 774.);
+        self.scene.pointer = at(1250., 365.);
         self.click();
         self.sync_controls();
         if self.appearance.uniform() != [1., 0.5, 1., 1.] {
@@ -394,8 +495,13 @@ impl Preview {
         if self.appearance.uniform() != [0.8, 0.4, 1., 1.] || self.scene.selected != 1 {
             return Err("Error en los atajos de apariencia".into());
         }
-        self.scene.pointer = at(1360., 774.);
+        self.scene.pointer = at(1450., 365.);
         self.click();
+        self.scene.pointer = at(400., 400.);
+        self.click();
+        if self.settings || self.dismiss {
+            return Err("No se cerraron los ajustes".into());
+        }
         self.scene.pointer = None;
         self.sync_controls();
         if self.appearance != Appearance::default() {
@@ -485,7 +591,12 @@ impl Preview {
             } => {
                 self.click();
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } if self.on(art::GEAR) => self.request_menu = true,
+            WindowEvent::MouseWheel { delta, .. } if !self.settings => {
                 self.scene.zoom_by(match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 80.,

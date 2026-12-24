@@ -47,6 +47,10 @@ impl Probe {
             if !conflict {
                 return Err("Conflicto de atajos sin resolver".into());
             }
+            if !tray.change(Shortcut::F10) || tray.shortcut() != Shortcut::F10 {
+                return Err("No se pudo cambiar al atajo disponible".into());
+            }
+            let _changed_menu = Menu::new(tray.shortcut(), 0).map_err(|e| e.to_string())?;
         }
         if !tray.change(Shortcut::Off) || !tray.change(Shortcut::Space) {
             return Err("No se pudo liberar y recuperar el atajo".into());
@@ -94,7 +98,7 @@ impl Probe {
             (2, Command::Toggle, Some(view)) if view.synthetic => {
                 if view.appearance.opacity != 60
                     || !view.sources.search.query.is_empty()
-                    || view.sources.search.profile != crate::filter::Profile::Work
+                    || view.sources.search.profile != crate::filter::Profile::All
                 {
                     return Err("La sesión no se restauró de forma segura".into());
                 }

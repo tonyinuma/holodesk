@@ -83,6 +83,8 @@ fn category(exe: &str) -> Category {
 
 pub struct Entry {
     pub target: Target,
+    pub title: String,
+    pub app: String,
     terms: String,
     category: Category,
     chat: bool,
@@ -101,6 +103,8 @@ impl Entry {
     }
 
     pub fn new(target: Target, title: &str, exe: &str) -> Self {
+        let caption = title.to_owned();
+        let app = exe.strip_suffix(".exe").unwrap_or(exe).to_owned();
         let exe = fold(exe);
         let title = fold(title);
         let category = category(&exe);
@@ -109,6 +113,8 @@ impl Entry {
         };
         Self {
             target,
+            title: caption,
+            app,
             category,
             chat: category == Category::Chat
                 || web(&[

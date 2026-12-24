@@ -45,7 +45,7 @@ fn prepare(p: &mut Preview, a: Target, b: Target) {
     p.dismiss = false;
     p.scene.overlay = true;
     p.sources.targets = vec![a, b];
-    p.scene.slots = [true, true, false];
+    p.scene.slots = vec![true, true, false];
     let pixel = Frame {
         width: 1,
         height: 1,
@@ -178,6 +178,7 @@ pub(crate) fn verify(p: &mut Preview, events: &ActiveEventLoop) -> Result<()> {
     p.key(Key::Character("z"), false, events);
     same(&maximized)?;
     same(&original_b)?;
+    p.settings = true;
     let [x, y, width, height] = art::UNDO;
     let scale = crate::scene::Scene::hud_scale(p.renderer.aspect());
     p.scene.pointer =
@@ -189,6 +190,38 @@ pub(crate) fn verify(p: &mut Preview, events: &ActiveEventLoop) -> Result<()> {
     same(&original_a)?;
     same(&original_b)?;
     println!("Deshacer con Ctrl+Z y con el botón restauró tamaño, posición y estado.");
+    // Only exercise our disposable windows. A minimized target must never
+    // become a WGC source and may only be restored on explicit selection.
+    unsafe {
+        let _ = ShowWindow(a.hwnd(), SW_MINIMIZE);
+        let _ = DwmFlush();
+    }
+    if !a.minimized() || !a.manageable() || a.allowed() {
+        return Err("Estado minimizado incorrecto");
+    }
+    prepare(p, a, b);
+    p.sources.minimized = vec![false, true, false];
+    p.renderer.clear_live();
+    p.interaction.modifiers = ModifiersState::empty();
+    p.click();
+    if !unsafe { IsZoomed(a.hwnd()) }.as_bool() {
+        return Err("No se maximizó la minimizada");
+    }
+    p.interaction.history.undo()?;
+    if !a.minimized() {
+        return Err("Deshacer no recuperó el estado minimizado");
+    }
+    p.interaction.history.apply(Request::Split(a, b), area)?;
+    if !close(visible(a.hwnd())?, halves[0]) {
+        return Err("La minimizada no ocupó su mitad");
+    }
+    p.interaction.history.undo()?;
+    if !a.minimized() {
+        return Err("Deshacer reparto no minimizó");
+    }
+    original_a.restore()?;
+    same(&original_b)?;
+    println!("Minimizada sin captura, maximización, reparto y deshacer verificados.");
     let failure = p
         .interaction
         .history

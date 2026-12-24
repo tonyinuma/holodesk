@@ -29,9 +29,11 @@ pub struct Renderer {
     fonts: art::Fonts,
     last_hud: Option<art::Hud>,
     sampler: wgpu::Sampler,
-    live: [Option<LiveTexture>; PANELS],
+    live: Vec<Option<LiveTexture>>,
+    stills: Vec<Option<wgpu::BindGroup>>,
+    cards: Vec<Option<wgpu::BindGroup>>,
     pub gpu: (u32, u32),
-    vertices: wgpu::Buffer,
+    vertices: std::cell::RefCell<wgpu::Buffer>,
 }
 
 impl Renderer {
@@ -168,7 +170,7 @@ impl Renderer {
         }
         let vertices = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: ((4 + PANELS * (SEGMENTS + 1) * 2) * size_of::<Vertex>()) as u64,
+            size: ((8 + PANELS * (SEGMENTS + 1) * 2) * size_of::<Vertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -187,7 +189,9 @@ impl Renderer {
             last_hud: None,
             sampler,
             gpu,
-            vertices,
+            vertices: std::cell::RefCell::new(vertices),
+            cards: Vec::new(),
+            stills: Vec::new(),
             live: Default::default(),
         })
     }
@@ -225,7 +229,9 @@ impl Renderer {
     }
 
     pub fn clear_live(&mut self) {
-        self.live = Default::default();
+        self.live.clear();
+        self.stills.clear();
+        self.cards.clear();
     }
 
     pub fn active_count(&self) -> usize {
@@ -233,7 +239,81 @@ impl Renderer {
     }
 
     pub fn available(&self, i: usize) -> bool {
-        self.live[i].is_some()
+        self.live.get(i).is_some_and(Option::is_some)
+            || self.stills.get(i).is_some_and(Option::is_some)
+    }
+
+    pub fn card(&mut self, i: usize, title: &str, app: &str, minimized: bool) {
+        let pixels = self.fonts.card(title, app, minimized);
+        let image = self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("Ventana en espera"),
+                size: wgpu::Extent3d {
+                    width: pixels.width(),
+                    height: pixels.height(),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            pixels.data(),
+        );
+        if self.cards.len() <= i {
+            self.cards.resize_with(i + 1, || None);
+        }
+        self.cards[i] = Some(Self::bind(
+            &self.device,
+            &self.pipeline,
+            &self.sampler,
+            &image,
+        ));
+    }
+
+    // A reduced, GPU-only still keeps the other windows visible without
+    // keeping a full-resolution texture or an open stream per window.
+    pub fn freeze(&mut self, i: usize) {
+        let Some(tex) = self.live.get_mut(i).and_then(Option::take) else {
+            return;
+        };
+        let level = tex.image.mip_level_count().saturating_sub(1).min(
+            (tex.image.width().max(tex.image.height()) / 384)
+                .max(1)
+                .ilog2(),
+        );
+        let size = tex
+            .image
+            .size()
+            .mip_level_size(level, wgpu::TextureDimension::D2);
+        let small = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Miniatura temporal"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut src = tex.image.as_image_copy();
+        src.mip_level = level;
+        encoder.copy_texture_to_texture(src, small.as_image_copy(), size);
+        self.queue.submit([encoder.finish()]);
+        if self.stills.len() <= i {
+            self.stills.resize_with(i + 1, || None);
+        }
+        self.stills[i] = Some(Self::bind(
+            &self.device,
+            &self.pipeline,
+            &self.sampler,
+            &small,
+        ));
     }
 
     pub fn hud(&mut self, state: art::Hud) {
@@ -262,6 +342,12 @@ impl Renderer {
     }
 
     pub fn upload(&mut self, i: usize, frame: &crate::capture::Frame) {
+        if self.live.len() <= i {
+            self.live.resize_with(i + 1, || None);
+        }
+        if let Some(still) = self.stills.get_mut(i) {
+            *still = None;
+        }
         if frame.pixels.is_empty() {
             self.live[i] = None;
             return;
@@ -281,6 +367,7 @@ impl Renderer {
                 format: wgpu::TextureFormat::Bgra8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             });
@@ -322,11 +409,18 @@ impl Renderer {
 
     fn encode(&self, scene: &Scene, aspect: f32, view: &wgpu::TextureView) -> wgpu::CommandEncoder {
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.queue.write_buffer(
-            &self.vertices,
-            0,
-            bytemuck::cast_slice(&scene.vertices(aspect)),
-        );
+        let data = scene.vertices(aspect);
+        let mut vertices = self.vertices.borrow_mut();
+        let bytes = bytemuck::cast_slice(&data);
+        if bytes.len() as u64 > vertices.size() {
+            *vertices = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: bytes.len() as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+        }
+        self.queue.write_buffer(&vertices, 0, bytes);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
@@ -343,32 +437,38 @@ impl Renderer {
             });
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(1, &self.settings_group, &[]);
-            pass.set_vertex_buffer(0, self.vertices.slice(..));
-            // Draw the live controls last so a zoomed panel cannot hide a button.
-            for step in 0..=PANELS {
-                let i = if scene.overlay {
-                    (step + 1) % (PANELS + 1)
-                } else {
-                    step
-                };
-                let texture = if !scene.overlay || i == 0 {
-                    &self.art[i]
-                } else {
-                    self.live[i - 1]
-                        .as_ref()
-                        .map_or(&self.art[PANELS + 1], |t| &t.binding)
-                };
-                let strip = 2 * (SEGMENTS as u32 + 1);
-                let (start, count) = if i == 0 {
-                    (0, 4)
-                } else {
-                    (4 + (i as u32 - 1) * strip, strip)
-                };
-                if i == 0 || scene.slots[i - 1] {
-                    pass.set_bind_group(0, texture, &[]);
-                    pass.draw(start..start + count, 0..1);
-                }
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            if !scene.overlay {
+                pass.set_bind_group(0, &self.art[0], &[]);
+                pass.draw(0..4, 0..1);
             }
+            let strip = 2 * (SEGMENTS as u32 + 1);
+            for i in 0..scene.slots.len() {
+                if !scene.slots[i] {
+                    continue;
+                }
+                let texture = if scene.overlay {
+                    self.live
+                        .get(i)
+                        .and_then(Option::as_ref)
+                        .map(|t| &t.binding)
+                        .or_else(|| self.stills.get(i).and_then(Option::as_ref))
+                        .or_else(|| self.cards.get(i).and_then(Option::as_ref))
+                        .unwrap_or(&self.art[PANELS + 1])
+                } else {
+                    &self.art[i + 1]
+                };
+                let start = 4 + i as u32 * strip;
+                pass.set_bind_group(0, texture, &[]);
+                pass.draw(start..start + strip, 0..1);
+            }
+            let start = if scene.overlay {
+                0
+            } else {
+                4 + strip * PANELS as u32
+            };
+            pass.set_bind_group(0, &self.art[0], &[]);
+            pass.draw(start..start + 4, 0..1);
         }
         encoder
     }

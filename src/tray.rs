@@ -42,6 +42,14 @@ pub enum Shortcut {
 impl Shortcut {
     const OPTIONS: [Self; 4] = [Self::Space, Self::ShiftSpace, Self::F10, Self::Off];
 
+    pub fn next(self) -> Self {
+        match self {
+            Self::Space => Self::ShiftSpace,
+            Self::ShiftSpace => Self::F10,
+            Self::F10 => Self::Off,
+            Self::Off => Self::Space,
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Space => "Ctrl+Alt+Espacio",
@@ -176,7 +184,7 @@ pub fn alert(text: &str) {
         let _ = MessageBoxW(
             None,
             PCWSTR(text.as_ptr()),
-            w!("HoloDesk · Portable 0.5"),
+            w!("HoloDesk · Portable 0.5.1"),
             MB_OK | MB_ICONINFORMATION,
         );
     }
@@ -392,9 +400,16 @@ impl Tray {
             self.add_icon()
         }
     }
-    pub fn menu(&self, x: i32, y: i32, history: usize) -> Result<Option<Action>, &'static str> {
+    pub fn menu(
+        &self,
+        x: i32,
+        y: i32,
+        history: usize,
+        owner: Option<&Window>,
+    ) -> Result<Option<Action>, &'static str> {
         let menu =
             Menu::new(self.key, history).map_err(|_| "No se pudo crear el menú de HoloDesk.")?;
+        let hwnd = owner.and_then(handle).unwrap_or(self.hwnd);
         let mut pos = POINT { x, y };
         // SAFETY: the menu and its hidden owner remain alive during the modal
         // call. The shell expects a foreground owner and a trailing WM_NULL.
@@ -402,18 +417,18 @@ impl Tray {
             if x == -1 && y == -1 {
                 let _ = GetCursorPos(&mut pos);
             }
-            let _ = SetForegroundWindow(self.hwnd);
+            let _ = SetForegroundWindow(hwnd);
             let choice = TrackPopupMenu(
                 menu.0,
                 TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
                 pos.x,
                 pos.y,
                 0,
-                self.hwnd,
+                hwnd,
                 None,
             )
             .0;
-            let _ = PostMessageW(self.hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
             Ok(menu_item(choice as usize))
         }
     }
@@ -461,7 +476,7 @@ impl Menu {
             item(
                 10 + i,
                 if key == choice { MF_CHECKED } else { MF_STRING },
-                choice.label(),
+                &format!("&{}  {}", i + 1, choice.label()),
             )?;
         }
         item(0, MF_SEPARATOR, "")?;

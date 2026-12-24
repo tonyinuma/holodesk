@@ -38,6 +38,7 @@ impl Renderer {
         for (test, appearance) in [
             ("preview", defaults),
             ("overlay", defaults),
+            ("settings", defaults),
             (
                 "sharp",
                 Appearance {
@@ -67,6 +68,7 @@ impl Renderer {
                     ..defaults
                 },
             ),
+            ("overview", defaults),
         ] {
             let overlay = test != "preview";
             let mut scene = Scene::default();
@@ -91,21 +93,25 @@ impl Renderer {
                 }
             }
             if overlay {
-                scene.marks = [1, 0, 2];
+                scene.marks = vec![0, 0, 0];
+            }
+            if test == "settings" {
+                scene.marks = vec![1, 0, 2];
+            }
+            if test == "overview" {
+                scene.slots = vec![true; 5];
+                scene.marks = vec![0; 5];
+                self.freeze(0);
+                self.card(3, "Notas de la reunión", "Bloc de notas", true);
+                self.card(4, "Carpeta de proyectos", "Explorador", true);
             }
             self.hud(crate::art::Hud {
                 live: overlay,
-                marks: if overlay { 2 } else { 0 },
-                history: 1,
-                pages: 2,
+                settings: test == "settings",
+                shortcut: "Ctrl+Alt+Espacio",
+                history: 2,
                 appearance,
-                results: 5,
-                profile: crate::filter::Profile::Work,
-                query: if overlay {
-                    "Proyecto".into()
-                } else {
-                    String::new()
-                },
+                results: scene.slots.len(),
                 ..Default::default()
             });
             let mut encoder = self.encode(&scene, W as f32 / H as f32, &view);
@@ -151,7 +157,8 @@ impl Renderer {
             } else {
                 255
             };
-            if !appearance.glass
+            if !matches!(test, "settings" | "overview")
+                && !appearance.glass
                 && [245, 800, 1355]
                     .iter()
                     .any(|&x| alpha(x, 450).abs_diff(expected) > 1)
@@ -161,7 +168,10 @@ impl Renderer {
                     alpha(800, 450)
                 ));
             }
-            if alpha(112, 738) < 250 {
+            if alpha(1543, 57) < 250
+                || (overlay && test != "overview" && alpha(112, 738) != 0)
+                || (test == "settings" && alpha(1200, 129) < 250)
+            {
                 return Err("Controles transparentes".into());
             }
             let panels = &pixels[4 * 230 * W as usize..4 * 670 * W as usize];
@@ -200,19 +210,15 @@ impl Renderer {
                     i / W as usize
                 ));
             }
-            if !matches!(test, "preview" | "overlay") {
+            if !matches!(test, "preview" | "overlay" | "settings" | "overview") {
                 continue;
             }
-            let file = if overlay {
-                "target/overlay.png"
-            } else {
-                "target/preview.png"
-            };
+            let file = format!("target/{test}.png");
             tiny_skia::Pixmap::from_vec(pixels, tiny_skia::IntSize::from_wh(W, H).unwrap())
                 .ok_or("Imagen inválida")?
-                .save_png(file)
+                .save_png(&file)
                 .map_err(|e| e.to_string())?;
-            println!("{file} · tres paneles y alfa verificados");
+            println!("{file} · {} paneles y alfa verificados", scene.slots.len());
         }
         self.clear_live();
         self.hud(crate::art::Hud::default());

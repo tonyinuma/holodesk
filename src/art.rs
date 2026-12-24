@@ -1,4 +1,4 @@
-//! Synthetic textures only. No desktop, clipboard or window content is read.
+//! Local panel art, labels and controls. Titles are drawn only in memory.
 use fontdue::{Font, FontSettings};
 use std::{f32::consts::TAU, path::PathBuf};
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
@@ -220,28 +220,29 @@ fn landscape(font: &Font) -> Pixmap {
     p
 }
 
-pub const UNDO: [f32; 4] = [1210., 38., 330., 72.];
-pub const CONFIRM: [f32; 4] = [567., 121., 466., 60.];
-pub const PROFILE: [f32; 4] = [60., 38., 290., 72.];
-pub const SEARCH: [f32; 4] = [366., 38., 555., 72.];
-pub const CLEAR: [f32; 4] = [860., 38., 61., 72.];
-pub const GROUP: [f32; 4] = [937., 38., 257., 72.];
-pub const TOOLBAR: [f32; 4] = [104., 725., 1392., 147.];
-pub const GLASS: [f32; 4] = [961., 741., 239., 55.];
-pub const RESET: [f32; 4] = [1216., 741., 238., 55.];
-const AMBER: u32 = 0xffba61;
+pub const GEAR: [f32; 4] = [1514., 28., 58., 58.];
+pub const DRAWER: [f32; 4] = [1144., 98., 428., 778.];
+pub const PROFILE: [f32; 4] = [1170., 155., 376., 44.];
+pub const GLASS: [f32; 4] = [1170., 337., 168., 44.];
+pub const RESET: [f32; 4] = [1350., 337., 196., 44.];
+pub const SHORTCUT: [f32; 4] = [1170., 394., 376., 44.];
+pub const UNDO: [f32; 4] = [1170., 448., 376., 44.];
+pub const CONFIRM: [f32; 4] = [670., 812., 260., 54.];
+pub const CLEAR: [f32; 4] = [980., 32., 55., 50.];
+pub const SEARCH: [f32; 4] = [565., 32., 470., 50.];
+pub const ALL: [f32; 4] = [635., 416., 330., 68.];
+
 use crate::{
     controls::{Appearance, Slider},
     filter::Profile,
 };
-
 #[derive(Default, PartialEq, Eq)]
 pub struct Hud {
     pub live: bool,
+    pub settings: bool,
+    pub shortcut: &'static str,
     pub marks: usize,
     pub history: usize,
-    pub page: usize,
-    pub pages: usize,
     pub notice: Option<&'static str>,
     pub appearance: Appearance,
     pub query: String,
@@ -254,285 +255,289 @@ pub struct Fonts {
     bold: Font,
 }
 
+fn rounded(p: &mut Pixmap, b: [f32; 4], r: f32, c: u32, a: u8) {
+    let [x, y, w, h] = b;
+    let mut path = PathBuilder::new();
+    path.move_to(x + r, y);
+    path.line_to(x + w - r, y);
+    path.quad_to(x + w, y, x + w, y + r);
+    path.line_to(x + w, y + h - r);
+    path.quad_to(x + w, y + h, x + w - r, y + h);
+    path.line_to(x + r, y + h);
+    path.quad_to(x, y + h, x, y + h - r);
+    path.line_to(x, y + r);
+    path.quad_to(x, y, x + r, y);
+    path.close();
+    p.fill_path(
+        &path.finish().unwrap(),
+        &paint(c, a),
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
+}
+
+fn width(font: &Font, size: f32, value: &str) -> i32 {
+    value
+        .chars()
+        .map(|c| font.metrics(c, size).advance_width.round() as i32)
+        .sum()
+}
+fn fit(font: &Font, size: f32, value: &str, limit: i32) -> String {
+    if width(font, size, value) <= limit {
+        return value.into();
+    }
+    let mut remaining = limit - width(font, size, "…");
+    let mut s: String = value
+        .chars()
+        .take_while(|&c| {
+            remaining -= font.metrics(c, size).advance_width.round() as i32;
+            remaining >= 0
+        })
+        .collect();
+    s.push('…');
+    s
+}
+fn center(p: &mut Pixmap, font: &Font, at: (i32, i32), size: f32, color: u32, s: &str) {
+    text(
+        p,
+        font,
+        (at.0 - width(font, size, s) / 2, at.1),
+        size,
+        color,
+        s,
+    );
+}
+
 impl Fonts {
     pub fn hud(&self, state: &Hud) -> Pixmap {
         hud(&self.regular, &self.bold, state)
     }
-}
-
-fn title(p: &mut Pixmap, bold: &Font, left: i32, live: bool) {
-    let x = left as f32;
-    rect(p, [x, 38., 330., 72.], 0x091422, 245);
-    for i in 0..3 {
-        let x = x + 24. + 10. * i as f32;
-        line(p, &[(x, 59.), (x, 86.), (x + 6., 89.)], MINT, 255, 3.);
-    }
-    text(p, bold, (left + 69, 84), 31., WHITE, "HoloDesk");
-    text(
-        p,
-        bold,
-        (left + 228, 81),
-        18.,
-        MINT,
-        if live { "EN VIVO" } else { "DEMO" },
-    );
-}
-
-fn search_bar(p: &mut Pixmap, font: &Font, bold: &Font, state: &Hud) {
-    rect(p, PROFILE, 0x10303b, 255);
-    rect(p, [60., 38., 4., 72.], MINT, 255);
-    text(p, bold, (83, 82), 22., MINT, "F2");
-    text(p, bold, (130, 82), 23., WHITE, state.profile.label());
-    line(p, &[(309., 69.), (316., 76.), (323., 69.)], MINT, 255, 2.5);
-    rect(p, SEARCH, 0x091422, 250);
-    rect(p, [366., 108., 555., 2.], MINT, 210);
-    circle(p, 398., 71., 11., MINT, 255);
-    circle(p, 398., 71., 8., 0x091422, 255);
-    line(p, &[(405., 78.), (414., 87.)], MINT, 255, 3.);
-    if state.query.is_empty() {
-        text(
-            p,
-            font,
-            (435, 82),
-            22.,
-            MUTED,
-            "Escribe un título o una aplicación",
-        );
-    } else {
-        // Keep the latest characters visible without spilling into the clear button.
-        let mut width = 0.;
-        let mut start = state.query.len();
-        for (i, ch) in state.query.char_indices().rev() {
-            let w = font.metrics(ch, 24.).advance_width.round();
-            if width + w > 318. {
-                break;
-            }
-            width += w;
-            start = i;
+    pub fn card(&self, title: &str, app: &str, minimized: bool) -> Pixmap {
+        let mut p = Pixmap::new(600, 410).unwrap();
+        p.fill(Color::from_rgba8(11, 24, 39, 255));
+        for i in 0..4 {
+            circle(&mut p, 300., 138., 102. - i as f32 * 15., 0x34cbcc, 7);
         }
-        let shift = if start > 0 { 25 } else { 0 };
-        if start > 0 {
-            text(p, font, (435, 82), 24., MUTED, "…");
-        }
-        text(
-            p,
-            font,
-            (435 + shift, 82),
-            24.,
+        rounded(&mut p, [255., 95., 90., 84.], 20., 0x174151, 255);
+        let initial = app.chars().next().unwrap_or('?').to_uppercase().to_string();
+        center(&mut p, &self.bold, (300, 153), 48., MINT, &initial);
+        center(
+            &mut p,
+            &self.bold,
+            (300, 235),
+            34.,
             WHITE,
-            &state.query[start..],
+            &fit(&self.bold, 34., app, 534),
         );
-        rect(p, [438. + shift as f32 + width, 60., 2., 29.], MINT, 255);
-        text(p, bold, (881, 82), 25., MINT, "×");
-    }
-    let count = state.results.to_string();
-    let width = (count.len() * 14 + 22) as f32;
-    let x = 860. - width;
-    rect(p, [x, 56., width, 36.], 0x153644, 255);
-    text(p, bold, (x as i32 + 11, 81), 21., MINT, &count);
-
-    rect(p, GROUP, 0x091422, 245);
-    text(
-        p,
-        bold,
-        (959, 82),
-        22.,
-        WHITE,
-        &format!("Grupo {} / {}", state.page + 1, state.pages.max(1)),
-    );
-    text(
-        p,
-        bold,
-        (1132, 82),
-        21.,
-        if state.pages > 1 { MINT } else { MUTED },
-        "Tab",
-    );
-
-    if state.results == 0 {
-        rect(p, [455., 374., 690., 152.], 0x091422, 253);
-        text(p, bold, (643, 437), 34., WHITE, "Sin coincidencias");
-        let msg = if !state.query.is_empty() {
-            "Esc  Borrar búsqueda       F2  Cambiar perfil"
+        center(
+            &mut p,
+            &self.regular,
+            (300, 282),
+            25.,
+            0xc7d9e7,
+            &fit(&self.regular, 25., title, 534),
+        );
+        if minimized {
+            line(&mut p, &[(209., 342.), (226., 342.)], MINT, 255, 3.);
+            text(&mut p, &self.bold, (240, 350), 23., MINT, "Minimizada");
         } else {
-            "F2  Cambiar perfil       F5  Actualizar ventanas"
-        };
-        text(p, font, (559, 486), 23., MINT, msg);
+            center(
+                &mut p,
+                &self.regular,
+                (300, 350),
+                20.,
+                MUTED,
+                "Vista previa",
+            );
+        }
+        p
     }
 }
 
-fn toolbar(p: &mut Pixmap, font: &Font, bold: &Font, state: &Hud) {
-    rect(p, TOOLBAR, 0x091422, 252);
-    rect(p, [147., 810., 1307., 1.], 0x304457, 255);
+fn gear(p: &mut Pixmap, open: bool) {
+    let (x, y) = (1543., 57.);
+    let bg = if open { 0x164347 } else { 0x0b1929 };
+    circle(p, x, y, 29., 0x385564, 255);
+    circle(p, x, y, 28., bg, 253);
+    if open {
+        for dx in [-9., 9.] {
+            line(p, &[(x - dx, y - 9.), (x + dx, y + 9.)], MINT, 255, 2.8);
+        }
+    } else {
+        for i in 0..8 {
+            let (s, c) = (TAU * i as f32 / 8.).sin_cos();
+            line(
+                p,
+                &[(x + c * 10., y + s * 10.), (x + c * 15., y + s * 15.)],
+                WHITE,
+                255,
+                4.6,
+            );
+        }
+        circle(p, x, y, 12., WHITE, 255);
+        circle(p, x, y, 9., bg, 255);
+        circle(p, x, y, 5.5, WHITE, 255);
+        circle(p, x, y, 3., bg, 255);
+    }
+}
+
+fn drawer(p: &mut Pixmap, f: &Font, b: &Font, s: &Hud) {
+    rounded(p, DRAWER, 24., 0x395467, 255);
+    rounded(p, [1145., 99., 426., 776.], 23., 0x0a1625, 255);
+    text(p, b, (1172, 137), 25., WHITE, "Ajustes");
+    text(p, b, (1452, 134), 15., MINT, "HoloDesk");
+    for area in [PROFILE, GLASS, RESET, SHORTCUT, UNDO] {
+        rounded(p, area, 10., 0x162a3b, 255);
+    }
+    let profile = if s.live { s.profile.label() } else { "Demo" };
+    text(p, f, (1184, 184), 18., MUTED, "Perfil");
+    text(p, b, (1260, 184), 19., WHITE, profile);
+    if s.live {
+        text(p, b, (1504, 184), 16., MINT, "F2");
+    }
     for slider in Slider::BOTH {
-        let [x, _, width, _] = slider.bounds();
-        let fraction = slider.fraction(state.appearance);
-        let pos = x + fraction * width;
+        let [x, y, w, _] = slider.bounds();
         let color = match slider {
             Slider::Opacity => MINT,
             Slider::Sharpness => 0x8ac8ff,
         };
-        text(p, bold, (x as i32, 763), 22., WHITE, slider.label());
+        text(p, b, (x as i32, y as i32 + 20), 18., WHITE, slider.label());
+        let v = format!("{} %", slider.value(s.appearance));
         text(
             p,
-            bold,
-            (x as i32 + 291, 763),
-            22.,
+            b,
+            ((x + w) as i32 - width(b, 18., &v), y as i32 + 20),
+            18.,
             color,
-            &format!("{} %", slider.value(state.appearance)),
+            &v,
         );
-        rect(p, [x, 783., width, 5.], 0x344758, 255);
-        if pos > x {
-            rect(p, [x, 783., pos - x, 5.], color, 255);
+        let pos = slider.fraction(s.appearance) * w;
+        rect(p, [x, y + 35., w, 4.], 0x32485b, 255);
+        if pos > 0. {
+            rect(p, [x, y + 35., pos, 4.], color, 255);
         }
-        circle(p, pos, 785.5, 9., color, 255);
-        circle(p, pos, 785.5, 4., 0x091422, 255);
+        circle(p, x + pos, y + 37., 7., color, 255);
+        circle(p, x + pos, y + 37., 3., BASE, 255);
     }
-    let glass = state.appearance.glass;
-    rect(p, GLASS, if glass { 0x174139 } else { 0x152737 }, 255);
-    text(p, bold, (982, 776), 20., MINT, "F3");
-    text(p, font, (1021, 776), 22., WHITE, "Cristal");
-    rect(
+    text(p, b, (1184, 365), 16., MINT, "F3");
+    text(p, f, (1216, 365), 18., WHITE, "Cristal");
+    rounded(
         p,
-        [1117., 757., 52., 23.],
-        if glass { MINT } else { 0x435969 },
+        [1289., 350., 36., 18.],
+        9.,
+        if s.appearance.glass { MINT } else { 0x455c70 },
         255,
     );
     circle(
         p,
-        if glass { 1157. } else { 1129. },
-        768.5,
-        8.,
-        if glass { BASE } else { WHITE },
+        if s.appearance.glass { 1316. } else { 1298. },
+        359.,
+        6.,
+        if s.appearance.glass { BASE } else { WHITE },
         255,
     );
-    rect(p, RESET, 0x152737, 255);
-    text(p, bold, (1238, 776), 20., MINT, "F4");
-    text(p, font, (1280, 776), 22., WHITE, "Restablecer");
-
-    if state.live {
-        for (x, offset, key, label) in [
-            (
-                147,
-                55,
-                "Clic",
-                if state.marks > 0 {
-                    "Marcar"
-                } else {
-                    "Maximizar"
-                },
-            ),
-            (360, 113, "Ctrl + clic", "Elegir par"),
-            (
-                610,
-                73,
-                "Enter",
-                if state.marks > 0 {
-                    "Dividir"
-                } else {
-                    "Maximizar"
-                },
-            ),
-            (849, 41, "F5", "Actualizar"),
-            (1051, 41, "F8", "Excluir"),
-            (
-                1229,
-                51,
-                "Esc",
-                if state.query.is_empty() {
-                    "Bandeja"
-                } else {
-                    "Borrar búsqueda"
-                },
-            ),
-        ] {
-            text(p, bold, (x, 850), 21., MINT, key);
-            text(p, font, (x + offset, 850), 21., WHITE, label);
-        }
-    } else {
-        for (x, offset, key, label) in [
-            (149, 53, "Clic", "Enfocar"),
-            (362, 76, "Rueda", "Zoom"),
-            (580, 55, "F11", "Ventanas y búsqueda"),
-            (966, 74, "Inicio", "Centrar"),
-            (1229, 51, "Esc", "Bandeja"),
-        ] {
-            text(p, bold, (x, 850), 22., MINT, key);
-            text(p, font, (x + offset, 850), 22., WHITE, label);
-        }
+    text(p, b, (1365, 365), 16., MINT, "F4");
+    text(p, f, (1401, 365), 18., WHITE, "Restablecer");
+    text(p, f, (1184, 422), 18., WHITE, "Atajo global");
+    text(
+        p,
+        b,
+        (1513 - width(b, 17., s.shortcut), 422),
+        17.,
+        MINT,
+        s.shortcut,
+    );
+    text(p, b, (1521, 422), 19., MUTED, "›");
+    text(
+        p,
+        f,
+        (1184, 476),
+        18.,
+        if s.history == 0 { MUTED } else { WHITE },
+        &format!("Deshacer ({})", s.history),
+    );
+    text(p, b, (1472, 476), 17., MINT, "Ctrl+Z");
+    text(p, b, (1172, 528), 16., MINT, "ATAJOS");
+    rect(p, [1260., 522., 285., 1.], 0x335062, 255);
+    for (i, (key, label)) in [
+        ("Clic", "Maximizar"),
+        ("Ctrl+clic", "Marcar"),
+        ("Enter", "Confirmar"),
+        ("Tab", "Siguiente"),
+        ("←  →", "Elegir"),
+        ("↑  ↓", "Zoom"),
+        ("Ctrl+← →", "Opacidad"),
+        ("Ctrl+↑ ↓", "Nitidez"),
+        ("Escribir", "Buscar"),
+        ("Retroceso", "Borrar"),
+        ("F5", "Actualizar"),
+        ("F8", "Excluir"),
+        ("Inicio", "Centrar"),
+        ("F11", "Alternar vista"),
+        ("Esc", "Volver"),
+        ("Ctrl+Q", "Salir"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let x = 1172 + 194 * (i % 2) as i32;
+        let y = 556 + 34 * (i / 2) as i32;
+        let k = width(b, 15., key);
+        rounded(
+            p,
+            [x as f32, y as f32 - 17., (k + 14) as f32, 24.],
+            6.,
+            0x1a3043,
+            255,
+        );
+        text(p, b, (x + 7, y), 15., 0xa2eae0, key);
+        text(p, f, (x + 22 + k, y), 16., WHITE, label);
     }
+    rect(p, [1172., 817., 372., 1.], 0x335062, 255);
+    text(p, b, (1172, 850), 16., MINT, "Ctrl+Alt+Mayús+F11");
+    text(p, f, (1366, 850), 16., WHITE, "Salida global");
 }
 
 fn hud(font: &Font, bold: &Font, state: &Hud) -> Pixmap {
-    let live = state.live;
     let mut p = Pixmap::new(1600, 900).unwrap();
-    if live {
-        search_bar(&mut p, font, bold, state);
-        if state.history == 0 {
-            title(&mut p, bold, 1210, true);
+    if state.live && state.results == 0 {
+        rounded(&mut p, ALL, 18., 0x0b1929, 247);
+        let label = if !state.query.is_empty() || state.profile != Profile::All {
+            "Mostrar todas"
+        } else {
+            "Actualizar ventanas"
+        };
+        center(&mut p, bold, (800, 458), 23., MINT, label);
+    }
+    if !state.query.is_empty() {
+        rounded(&mut p, SEARCH, 19., 0x0b1929, 255);
+        let q = &state.query;
+        let mut start = 0;
+        while width(font, 21., &q[start..]) > 380 {
+            start += q[start..].chars().next().unwrap().len_utf8();
         }
-    } else {
-        title(&mut p, bold, 635, false);
+        text(&mut p, font, (590, 65), 21., WHITE, &q[start..]);
+        text(&mut p, bold, (996, 65), 22., MINT, "×");
     }
-    toolbar(&mut p, font, bold, state);
-    if state.history > 0 {
-        rect(&mut p, UNDO, 0x102e37, 255);
-        rect(&mut p, [UNDO[0], UNDO[1], 4., UNDO[3]], MINT, 255);
-        text(
+    if let Some(notice) = state.notice {
+        let w = width(font, 19., notice) + 48;
+        rounded(
             &mut p,
-            bold,
-            (1233, 83),
-            26.,
-            WHITE,
-            &format!("Deshacer ({})", state.history),
+            [800. - w as f32 / 2., 811., w as f32, 54.],
+            18.,
+            0x0b1929,
+            255,
         );
-        text(&mut p, bold, (1433, 82), 21., MINT, "Ctrl+Z");
+        center(&mut p, font, (800, 845), 19., WHITE, notice);
+    } else if state.live && state.marks == 2 {
+        rounded(&mut p, CONFIRM, 17., MINT, 255);
+        center(&mut p, bold, (800, 847), 21., BASE, "Dividir   ·   Enter");
     }
-    let hint = if live && state.marks == 0 {
-        match state.profile {
-            Profile::Work => {
-                Some("Primero código y documentos. Se ocultan apps de ocio conocidas.")
-            }
-            Profile::Web => Some("Solo navegadores reconocidos"),
-            Profile::Chat => {
-                Some("Mensajería, correo y reuniones en aplicaciones o en el navegador")
-            }
-            Profile::Front => Some("Solo las tres primeras ventanas del escritorio al actualizar"),
-            Profile::All => None,
-        }
-    } else {
-        None
-    };
-    if let Some(msg) = state.notice.or(hint) {
-        let width = msg
-            .chars()
-            .map(|ch| font.metrics(ch, 25.).advance_width.round())
-            .sum::<f32>();
-        let left = (1600. - width) * 0.5;
-        rect(&mut p, [left - 24., 121., width + 48., 60.], 0x0b1d2b, 255);
-        text(&mut p, font, (left as i32, 159), 25., WHITE, msg);
-    } else if live && state.marks == 2 {
-        rect(&mut p, CONFIRM, MINT, 255);
-        text(
-            &mut p,
-            bold,
-            (619, 160),
-            26.,
-            0x092131,
-            "Enter   Dividir pantalla  50 / 50",
-        );
-    } else if live && state.marks == 1 {
-        rect(&mut p, [466., 121., 668., 60.], 0x0b1d2b, 255);
-        text(&mut p, bold, (493, 160), 24., MINT, "Izquierda lista");
-        text(
-            &mut p,
-            font,
-            (689, 160),
-            24.,
-            AMBER,
-            "Elige la ventana de la derecha",
-        );
+    if state.settings {
+        drawer(&mut p, font, bold, state);
     }
+    gear(&mut p, state.settings);
     p
 }
 

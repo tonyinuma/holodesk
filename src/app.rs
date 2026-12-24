@@ -1,6 +1,6 @@
 //! Keep only the native tray and a small session when the view is closed.
 use crate::{
-    capture, filter, layout,
+    capture, layout,
     tray::{self, Action, Command, Tray},
     Appearance, Preview, FRAME,
 };
@@ -16,7 +16,6 @@ use winit::{
 struct Session {
     appearance: Appearance,
     history: layout::History,
-    profile: filter::Profile,
     excluded: Vec<capture::Target>,
 }
 
@@ -83,7 +82,6 @@ impl App {
             let session = mem::take(&mut self.session);
             p.appearance = session.appearance;
             p.interaction.history = session.history;
-            p.sources.search.profile = session.profile;
             p.sources.excluded = session.excluded;
             #[cfg(feature = "diagnostics")]
             {
@@ -128,7 +126,6 @@ impl App {
             self.session = Session {
                 appearance: p.appearance,
                 history: p.interaction.history,
-                profile: p.sources.search.profile,
                 excluded: p.sources.excluded,
             };
             // Dropping Preview releases the window, GPU resources, query and catalog.
@@ -150,6 +147,7 @@ impl App {
                     if tray.change(key) {
                         if let Some(p) = self.preview.as_mut() {
                             p.shortcut = key;
+                            p.dirty = true;
                             p.status();
                         }
                     } else {
@@ -180,7 +178,12 @@ impl App {
                     || self.session.history.len(),
                     |p| p.interaction.history.len(),
                 );
-                if let Some(action) = tray.menu(x, y, history)? {
+                if let Some(action) = tray.menu(
+                    x,
+                    y,
+                    history,
+                    self.preview.as_ref().map(|p| p.window.as_ref()),
+                )? {
                     self.handle_action(events, action)?;
                 }
             }
@@ -246,6 +249,15 @@ impl ApplicationHandler<Command> for App {
             self.fail(events, e);
         } else if p.dismiss || p.window.is_minimized() == Some(true) {
             self.park();
+        } else if mem::take(&mut p.request_menu) {
+            if let Err(e) = self.command(events, Command::Menu(-1, -1)) {
+                self.fail(events, e);
+            }
+        } else if mem::take(&mut p.cycle_shortcut) {
+            let key = p.shortcut.next();
+            if let Err(e) = self.handle_action(events, Action::Change(key)) {
+                self.fail(events, e);
+            }
         }
     }
 
@@ -274,6 +286,9 @@ impl ApplicationHandler<Command> for App {
         if !p.visible() {
             return;
         }
+        if p.scene.overlay && p.sources.check_state.is_some_and(|t| Instant::now() >= t) {
+            p.check_windows();
+        }
         if p.sources.pending.is_some_and(|t| Instant::now() >= t) && p.scene.overlay {
             p.open_streams();
         }
@@ -286,6 +301,9 @@ impl ApplicationHandler<Command> for App {
             .as_ref()
             .map(|_| p.next_capture)
             .or(p.sources.pending);
+        if let Some(next) = p.sources.check_state {
+            deadline = Some(deadline.map_or(next, |t| t.min(next)));
+        }
         if p.dirty {
             let draw_at = p.last_frame + FRAME;
             if Instant::now() >= draw_at {

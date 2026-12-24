@@ -36,16 +36,21 @@ impl Interaction {
 
 impl Preview {
     pub(super) fn sync_controls(&mut self) {
-        self.scene.marks = self.sources.slots().map(|t| {
-            t.and_then(|t| self.interaction.marks.iter().position(|m| *m == t))
-                .map_or(0, |n| n as u8 + 1)
-        });
+        self.scene.marks = self
+            .sources
+            .slots()
+            .into_iter()
+            .map(|t| {
+                t.and_then(|t| self.interaction.marks.iter().position(|m| *m == t))
+                    .map_or(0, |n| n as u8 + 1)
+            })
+            .collect();
         self.renderer.hud(art::Hud {
             live: self.scene.overlay,
             marks: self.interaction.marks.len(),
             history: self.interaction.history.len(),
-            page: self.sources.page,
-            pages: self.sources.pages(),
+            settings: self.settings,
+            shortcut: self.shortcut.label(),
             notice: self.interaction.notice,
             appearance: self.appearance,
             query: self.sources.search.query.clone(),
@@ -55,10 +60,16 @@ impl Preview {
     }
 
     fn ready(&self, i: usize) -> Option<Target> {
-        if !self.scene.overlay || !self.renderer.available(i) {
+        if !self.scene.overlay || self.sources.pending.is_some() {
             return None;
         }
-        self.sources.slots()[i]
+        let t = self.sources.slots().get(i).copied().flatten()?;
+        let minimized = self.sources.minimized.get(i) == Some(&true);
+        if minimized {
+            t.minimized().then_some(t)
+        } else {
+            (self.renderer.available(i) && !t.minimized()).then_some(t)
+        }
     }
 
     pub(super) fn toggle_mark(&mut self, i: usize) {
@@ -98,11 +109,11 @@ impl Preview {
                 Request::Maximize(target)
             }
             [left, right] => {
-                // A mark on another page is revalidated by the layout layer.
+                // Revalidate both marks in case a source was minimized meanwhile.
                 let slots = self.sources.slots();
                 for (slot, target) in slots.iter().enumerate() {
                     if target.is_some_and(|t| t == *left || t == *right)
-                        && !self.renderer.available(slot)
+                        && self.ready(slot).is_none()
                     {
                         self.interaction.notice =
                             Some("Falta una captura. Pulsa F5 y elige de nuevo.");
@@ -137,10 +148,6 @@ impl Preview {
         self.finish_layout(result, "Distribución anterior restaurada.");
     }
 
-    fn on_undo(&self) -> bool {
-        self.interaction.history.len() > 0 && self.scene.hud_hit(self.renderer.aspect(), art::UNDO)
-    }
-
     fn on_confirm(&self) -> bool {
         self.scene.overlay
             && self.interaction.marks.len() == 2
@@ -150,20 +157,16 @@ impl Preview {
 
     pub(super) fn actionable(&self) -> bool {
         self.on_control()
-            || self.on_undo()
-            || self.on_confirm()
-            || self
-                .scene
-                .hit(self.renderer.aspect())
-                .is_some_and(|i| !self.scene.overlay || self.ready(i).is_some())
+            || !self.settings
+                && (self.on_confirm()
+                    || self
+                        .scene
+                        .hit(self.renderer.aspect())
+                        .is_some_and(|i| !self.scene.overlay || self.ready(i).is_some()))
     }
 
     pub(super) fn click(&mut self) {
         if self.click_control() {
-            return;
-        }
-        if self.on_undo() {
-            self.undo();
             return;
         }
         if self.on_confirm() {

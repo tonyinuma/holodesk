@@ -23,6 +23,7 @@ fn hud(uv: vec2f, art: vec4f, style: vec2f) -> vec4f {
         let dots = 1.0 - smoothstep(0.008, 0.029, length(grid));
         let surface = vec3f(0.018,0.036,0.068) + vec3f(0.018,0.117,0.148) * light;
         base = vec4f(surface + dots * vec3f(0.068,0.112,0.124), 1.0);
+        return base;
     }
     if any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) { return base; }
     return art + base * (1.0 - art.a);

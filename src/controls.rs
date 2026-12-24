@@ -39,13 +39,13 @@ impl Slider {
 
     pub fn bounds(self) -> [f32; 4] {
         [
+            1178.,
             match self {
-                Self::Opacity => 147.,
-                Self::Sharpness => 561.,
+                Self::Opacity => 206.,
+                Self::Sharpness => 271.,
             },
-            733.,
             360.,
-            74.,
+            53.,
         ]
     }
 
@@ -97,7 +97,7 @@ impl Slider {
 }
 
 impl Preview {
-    fn on(&self, bounds: [f32; 4]) -> bool {
+    pub(super) fn on(&self, bounds: [f32; 4]) -> bool {
         self.scene.hud_hit(self.renderer.aspect(), bounds)
     }
 
@@ -110,17 +110,46 @@ impl Preview {
     }
 
     pub(super) fn on_control(&self) -> bool {
-        self.drag.is_some()
-            || Slider::BOTH.into_iter().any(|s| self.on(s.bounds()))
-            || self.on(art::GLASS)
-            || self.on(art::RESET)
-            || (self.scene.overlay
-                && (self.on(art::PROFILE)
-                    || (self.on(art::GROUP) && self.sources.pages() > 1)
-                    || (self.on(art::CLEAR) && !self.sources.search.query.is_empty())))
+        self.on(art::GEAR)
+            || if self.settings {
+                self.drag.is_some()
+                    || Slider::BOTH.into_iter().any(|s| self.on(s.bounds()))
+                    || self.on(art::GLASS)
+                    || self.on(art::RESET)
+                    || self.on(art::SHORTCUT)
+                    || (self.scene.overlay && self.on(art::PROFILE))
+                    || (self.interaction.history.len() > 0 && self.on(art::UNDO))
+            } else {
+                self.scene.overlay
+                    && ((self.sources.targets.is_empty() && self.on(art::ALL))
+                        || (!self.sources.search.query.is_empty() && self.on(art::CLEAR)))
+            }
     }
 
     pub(super) fn click_control(&mut self) -> bool {
+        if self.on(art::GEAR) {
+            self.settings = !self.settings;
+            self.drag = None;
+            self.interaction.notice = None;
+            return true;
+        }
+        if !self.settings {
+            if self.scene.overlay && self.sources.targets.is_empty() && self.on(art::ALL) {
+                self.sources.search.profile = crate::filter::Profile::All;
+                self.sources.search.query.clear();
+                self.refresh();
+                return true;
+            }
+            if !self.sources.search.query.is_empty() && self.on(art::SEARCH) {
+                if self.on(art::CLEAR) {
+                    self.clear_query();
+                }
+                return true;
+            }
+            return false;
+        }
+        // The open drawer consumes every click, including the one that
+        // dismisses it. A panel behind the controls can never be selected.
         if let Some(s) = Slider::BOTH.into_iter().find(|s| self.on(s.bounds())) {
             self.drag = Some(s);
             self.drag_slider();
@@ -128,14 +157,15 @@ impl Preview {
             self.appearance.glass = !self.appearance.glass;
         } else if self.on(art::RESET) {
             self.appearance = Appearance::default();
+        } else if self.on(art::SHORTCUT) {
+            self.cycle_shortcut = true;
+        } else if self.on(art::UNDO) && self.interaction.history.len() > 0 {
+            self.settings = false;
+            self.undo();
         } else if self.scene.overlay && self.on(art::PROFILE) {
             self.next_profile();
-        } else if self.scene.overlay && self.on(art::GROUP) {
-            self.next_page();
-        } else if self.scene.overlay && self.on(art::CLEAR) {
-            self.clear_query();
-        } else {
-            return self.on(art::TOOLBAR) || (self.scene.overlay && self.on(art::SEARCH));
+        } else if !self.on(art::DRAWER) {
+            self.settings = false;
         }
         true
     }
