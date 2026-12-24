@@ -1,4 +1,4 @@
-# CI-only UI test for the same package. Scope button invocations to the process
+# CI-only UI test for the same package. Scope dialog controls to the process
 # we start and its direct Inno Setup children. No desktop-wide input or keystrokes.
 param([Parameter(Mandatory)][ValidateSet('Install','Uninstall','Cancel')][string]$Mode)
 $ErrorActionPreference = 'Stop'
@@ -25,17 +25,13 @@ if ($Mode -eq 'Uninstall') {
     }
 } elseif (Test-Path -LiteralPath $install) { throw 'Expected a clean VM' }
 
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-$desktop = [System.Windows.Automation.AutomationElement]::RootElement
-$pidField = [System.Windows.Automation.AutomationElement]::ProcessIdProperty
-$invoke = [System.Windows.Automation.InvokePattern]::Pattern
+Add-Type -Path "$PSScriptRoot\WizardButtons.cs"
 $steps = @()
 $lastState = ''
 $clock = [Diagnostics.Stopwatch]::StartNew()
-# The setup loader creates a separate wizard. Only the isolated VM displays it.
 $loader = Start-Process -FilePath $program -ArgumentList '/NORESTART' -PassThru -WindowStyle Hidden
-while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 45) {
-    Start-Sleep -Milliseconds 400
+while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 35) {
+    Start-Sleep -Milliseconds 450
     $owners = @($loader.Id)
     $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($loader.Id)"
     foreach ($child in $children) {
@@ -45,48 +41,35 @@ while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 45) {
     }
     $done = $false
     foreach ($id in $owners) {
-        $matchOwner = [System.Windows.Automation.PropertyCondition]::new($pidField, [int]$id)
-        foreach ($win in $desktop.FindAll('Children', $matchOwner)) {
-            try {
-                $name = $win.Current.Name
-                if ($name -notmatch 'HoloDesk' -or !$win.Current.IsEnabled) { continue }
-                $controls = $win.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
-                $names = @($controls | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
-                $state = "$name | " + ($names -join ' / ')
-                if ($state -ne $lastState) {
-                    Write-Host ("Wizard $Mode | " + $state.Substring(0, [Math]::Min($state.Length, 420)))
-                    $lastState = $state
-                }
-                foreach ($control in $controls) {
-                    if (!$control.Current.IsEnabled -or $control.Current.IsOffscreen) { continue }
-                    $label = ($control.Current.Name -replace '[&<>]', '').Trim()
-                    $next = switch -Regex ($label) {
-                        '^Siguiente$' { 'Next' }
-                        '^Instalar$' { 'Install' }
-                        '^Finalizar$' { 'Finish' }
-                        '^Cancelar$' { 'Cancel' }
-                        '^(Si|S\u00ed|Yes)$' { 'Yes' }
-                        '^(Aceptar|OK)$' { 'OK' }
-                    }
-                    if (!$next) { continue }
-                    $allowed = switch ($Mode) {
-                        'Install' { $next -in @('Next','Install','Finish') }
-                        'Cancel' { if (!$steps.Count) { $next -eq 'Cancel' } else { $next -eq 'Yes' } }
-                        'Uninstall' { if (!$steps.Count) { $next -eq 'Yes' } else { $next -eq 'OK' } }
-                    }
-                    if (!$allowed -or $steps.Count -ge 6) { continue }
-                    $pattern = $null
-                    if (!$control.TryGetCurrentPattern($invoke, [ref]$pattern)) { continue }
-                    $pattern.Invoke()
-                    $steps += $next
-                    Write-Host "Wizard $Mode invoked $next"
-                    $done = $true
-                    break
-                }
-            } catch [System.Windows.Automation.ElementNotAvailableException] {
-                continue
+        try { $buttons = [WizardButtons]::Read($id) }
+        catch [ArgumentException] { continue }
+        if (!$buttons.Count) { continue }
+        $state = ($buttons.Keys -join ' / ')
+        if ($state -ne $lastState) {
+            Write-Host "Wizard $Mode buttons | $state"
+            $lastState = $state
+        }
+        foreach ($label in $buttons.Keys) {
+            $next = switch -Regex ($label) {
+                '^Siguiente$' { 'Next' }
+                '^Instalar$' { 'Install' }
+                '^Finalizar$' { 'Finish' }
+                '^Cancelar$' { 'Cancel' }
+                '^(Si|S\u00ed|Yes)$' { 'Yes' }
+                '^(Aceptar|OK)$' { 'OK' }
             }
-            if ($done) { break }
+            if (!$next) { continue }
+            $allowed = switch ($Mode) {
+                'Install' { $next -in @('Next','Install','Finish') }
+                'Cancel' { if (!$steps.Count) { $next -eq 'Cancel' } else { $next -eq 'Yes' } }
+                'Uninstall' { if (!$steps.Count) { $next -eq 'Yes' } else { $next -eq 'OK' } }
+            }
+            if (!$allowed -or $steps.Count -ge 6) { continue }
+            if (![WizardButtons]::Click($id, $buttons[$label], $label)) { continue }
+            $steps += $next
+            Write-Host "Wizard $Mode invoked $next"
+            $done = $true
+            break
         }
         if ($done) { break }
     }

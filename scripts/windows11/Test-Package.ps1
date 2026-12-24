@@ -128,10 +128,9 @@ Confirm-Check ((Get-Content -LiteralPath $sentinel) -eq 'private fixture' -and @
 Remove-Item -LiteralPath $sentinel
 [IO.Directory]::Delete($root)
 
-# Use the Windows desktop .NET UI Automation assemblies only inside the VM.
+# Test the native wizard in its own process on the disposable VM.
 function Invoke-DialogTest([string]$Mode) {
-    & powershell.exe -NoLogo -NoProfile -STA -NonInteractive -File "$PSScriptRoot\Test-Wizard.ps1" -Mode $Mode
-    if ($LASTEXITCODE -ne 0) { throw "Wizard test failed: $Mode" }
+    & "$PSScriptRoot\Test-Wizard.ps1" -Mode $Mode
 }
 Invoke-DialogTest Cancel
 Confirm-Removed
