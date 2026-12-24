@@ -213,14 +213,13 @@ var
   Dir, Path: String;
   Lines: TArrayOfString;
   Purge: Boolean;
-  Info: TFindRec;
+  FileBytes: Int64;
 begin
   Dir := ExpandConstant('{userappdata}\HoloDesk');
   Path := Dir + '\config.toml';
   if not SafeEntry(ExtractFileDir(Dir)) or not SafeEntry(Dir) or not SafeEntry(Path) then Exit;
-  if not FindFirst(Path, Info) then Exit;
-  FindClose(Info);
-  if (Info.Size > 4096) or not LoadStringsFromFile(Path, Lines) then Exit;
+  if not FileSize64(Path, FileBytes) then Exit;
+  if (FileBytes > 4096) or not LoadStringsFromFile(Path, Lines) then Exit;
   if GetArrayLength(Lines) = 0 then Exit;
   if Lines[0] <> ConfigHeader then Exit;
   if UninstallSilent then
