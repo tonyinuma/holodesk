@@ -1,10 +1,26 @@
-# HoloDesk · Compact Portable 0.5.1
+# HoloDesk · Windows x64
 
 Vista de tareas para Windows 11 x64. Muestra juntas todas las ventanas admitidas, incluidas las minimizadas. Hasta tres paneles forman un arco 3D. Con más ventanas la vista se adapta en filas. Permite ajustar la imagen, buscar y filtrar, maximizar una ventana o colocar dos en mitades iguales y deshacer los cambios.
 
 Si acabas de clonar el repositorio, sigue las [instrucciones de compilación](#compilación-y-comprobaciones) para generar la portable. Los ejecutables y sus huellas se generan localmente en `dist` y quedan fuera de Git. El script conserva las versiones anteriores que ya tengas en esa carpeta.
 
-## Primera prueba
+## Instalador de prueba 0.6.0
+
+El instalador para Windows 11 x64 se llama `HoloDesk-Setup.exe`. El [flujo de pruebas de Windows](https://github.com/tonyinuma/holodesk/actions/workflows/installer.yml) conserva el instalador, su SHA-256 y el informe en el paquete `HoloDesk-Windows-x64` durante 14 días si finaliza correctamente. Descargar o extraer el paquete no instala HoloDesk. Este desarrollo aún no tiene firma comercial.
+
+| Elemento | Qué cambia |
+| --- | --- |
+| Archivos | Programa y desinstalador en `%LOCALAPPDATA%\Programs\HoloDesk` |
+| Inicio | Un acceso directo para el usuario actual. El asistente no abre la aplicación |
+| Aplicaciones instaladas | Una entrada de HoloDesk para el usuario actual |
+| Inicio automático | Desmarcado por defecto. Si lo eliges, se crea el valor HoloDesk en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+| Preferencias | Al cambiar ajustes, la edición instalada guarda opacidad, nitidez, Cristal y atajo en `%APPDATA%\HoloDesk\config.toml`. La portable sigue sin escribir preferencias |
+
+Antes de abrir la edición instalada, deshaz cualquier distribución que quieras revertir y cierra la portable desde su menú. Las dos usan el mismo atajo de emergencia. Abre HoloDesk desde Inicio cuando quieras usarlo. Si Windows pide elevar permisos o bloquea el ejecutable, cancela y revisa su procedencia. Mantén las protecciones de Windows activas.
+
+Para quitarlo, cierra HoloDesk desde la bandeja y abre **Configuración → Aplicaciones → Aplicaciones instaladas → HoloDesk → Desinstalar**. El asistente ofrece conservar las preferencias por defecto o borrar el archivo reconocido. Respeta archivos de terceros y conserva las carpetas que los contienen. Si la aplicación sigue en ejecución, ciérrala normalmente y reintenta. El desinstalador no revierte distribuciones de ventanas ni limpia historiales del sistema.
+
+## Primera prueba de la portable
 
 1. Abre `dist\HoloDesk-Compact-Portable.exe`. Si tienes otra edición residente, deshaz primero los cambios que quieras revertir y ciérrala desde su menú. El programa empieza en la bandeja, sin mostrar ventanas ni iniciar capturas. Busca el icono de tres paneles turquesa junto al reloj o en la flecha de iconos ocultos.
 2. Revisa qué aplicaciones tienes abiertas antes de compartir la pantalla. Las minimizadas muestran el nombre de la aplicación y el título. Pulsa **Ctrl+Alt+Espacio** desde otra aplicación para abrir la superposición. Windows puede mostrar el indicador de captura.
@@ -122,4 +138,12 @@ Con la portable cerrada, la prueba de bandeja registra temporalmente los atajos 
 cargo run --release --locked --features diagnostics -j 2 -- --test-tray
 ```
 
-Consulta [el plan y los criterios de seguridad](SPEC.md) antes de añadir el instalador.
+## Compilar el instalador
+
+Usa [Inno Setup](https://jrsoftware.org/inno-setup/downloads) 6.7.4 y Rust estable para Windows x64. El comando siguiente compila y empaqueta desde las fuentes actuales sin iniciar el instalador.
+
+```powershell
+.\scripts\setup.ps1 -Rebuild -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+```
+
+El ensayo completo de `installer/Test-Installation.ps1` está limitado a una máquina Windows desechable de GitHub Actions. No lo ejecutes en el equipo de trabajo. Consulta [el plan y los criterios de seguridad](SPEC.md).

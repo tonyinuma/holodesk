@@ -2,11 +2,30 @@
 
 HoloDesk muestra una vista de tareas en primera persona sobre el escritorio de Windows. El usuario puede explorar un arco de ventanas, elegir una para maximizarla o dos para distribuirlas en mitades y volver al escritorio. El usuario conserva el control de cuándo se abre y se cierra.
 
-**Orden de entrega obligatorio.** Se conservan la demostración `HoloDesk-Portable.exe` y la fase 2 `HoloDesk-Live-Portable.exe`. La distribución de ventanas se prueba en `HoloDesk-Layout-Portable.exe`. Solo tras validar la versión portable y obtener la autorización del usuario podrá instalarse `HoloDesk-Setup.exe` en su Windows. Compilar o probar el proyecto nunca inicia el instalador.
+**Orden de entrega obligatorio.** Se conservan las ediciones portables. Solo tras validar el instalador en un entorno desechable y obtener la autorización del usuario podrá instalarse `HoloDesk-Setup.exe` en su Windows. Los comandos de desarrollo y empaquetado locales nunca inician el instalador.
 
-## Fase 5.1 · Vista compacta portable
+## Fase 6 · Instalador por usuario 0.6.0
 
-La prueba actual usa `dist\HoloDesk-Compact-Portable.exe` (0.5.1). Se conserva la portable anterior. El instalador sigue pendiente. Al abrir, el perfil **Todas** muestra las ventanas admitidas y un engranaje arriba a la derecha. Al hacer clic se despliegan los ajustes y una guía breve de teclas. El primer clic fuera del panel solo lo cierra. El clic derecho en el engranaje invoca el menú nativo de la bandeja. La búsqueda aparece al escribir. Esc cierra los ajustes, luego borra la consulta y finalmente vuelve a la bandeja.
+La característica de Cargo `installed` activa las preferencias y separa el identificador de instancia de la portable. La edición instalada guarda el atajo, la opacidad, la nitidez y el modo Cristal únicamente cuando cambian. Se valida el formato y el rango antes de leer preferencias. El programa deja intacto un archivo sin cabecera de HoloDesk, corrupto, enlazado o cambiado desde su lectura. El historial de ventanas y el texto de búsqueda siguen siendo temporales.
+
+El asistente usa Inno Setup 6.7.4 en modo por usuario. Valida la ruta fija y los archivos existentes antes de escribir. El registro de desinstalación en HKCU identifica el producto `TonyInuma.HoloDesk` y conserva las huellas del ejecutable y del acceso de Inicio. Una entrada de inicio automático solo se retira si la creó HoloDesk y sigue apuntando a la ruta exacta. Se bloquea una instalación sobre una carpeta ajena o un ejecutable cambiado. Si el programa sigue abierto, se pide que el usuario lo cierre normalmente. La edición portable tiene un identificador distinto y se deja en ejecución.
+
+El ensayo automatizado exige un ejecutor Windows de GitHub Actions, la rama principal, el repositorio correcto y un perfil sin rastros previos del producto. No recibe credenciales del usuario ni usa su escritorio. Verifica la descarga de Inno Setup mediante SHA-256 y firma del editor. Solo después de superar las pruebas se guarda el instalador, su huella y el informe. La prueba de actualización usa el mismo ejecutable con una versión de paquete anterior simulada. El bloqueo de instancia se ensaya con el mismo mutex que abre la aplicación. Queda por validar el asistente interactivo junto con una aplicación gráfica en ejecución en un Windows 11 de prueba. El instalador de desarrollo no está firmado.
+
+### Resultado de la validación aislada
+
+La [ejecución 51536568160](https://github.com/tonyinuma/holodesk/actions/runs/51536568160) de la revisión `c10da09` completó 18 pruebas unitarias de la edición instalada y 53 comprobaciones del paquete en Windows Server 2025, imagen `win25-vs2026 20261213.340.1`. La comprobación inicial de reinstalación detectó un fallo al desmarcar el inicio automático. La corrección verifica la propiedad antes de renovar la inscripción y vuelve a comparar el valor antes de eliminarlo.
+
+Se probó en modo silencioso la instalación limpia, actualización simulada, reinstalación, cancelación por bloqueo, inicio opcional, conservación y eliminación de preferencias y desinstalación. Se rechazaron una carpeta ajena, una ruta alternativa, una unión de directorios y un acceso de Inicio preexistente. Los valores de inicio de terceros, el entorno del usuario y las opciones del escritorio comparadas se mantuvieron. Se comprobó que una copia de control fuera de la carpeta de instalación quedó intacta. Los resultados se limitan a los elementos medidos en esa máquina.
+
+| Archivo de esa ejecución | SHA-256 |
+| --- | --- |
+| HoloDesk-Setup.exe | `76E8A9C6AAE93C7C03D82DEDF1EF510D6F0E8C63D93E1D3A845E44F109B1BA54` |
+| HoloDesk.exe | `00AB7AB01908CB2AB4A43C0B2DA664549DC097562B77C81EAFC3D0264E75F6CC` |
+
+## Fase 5.1 · Vista compacta portable 0.5.1
+
+Esta fase se probó con `dist\HoloDesk-Compact-Portable.exe` (0.5.1). Al abrir, el perfil **Todas** muestra las ventanas admitidas y un engranaje arriba a la derecha. Al hacer clic se despliegan los ajustes y una guía breve de teclas. El primer clic fuera del panel solo lo cierra. El clic derecho en el engranaje invoca el menú nativo de la bandeja. La búsqueda aparece al escribir. Esc cierra los ajustes, luego borra la consulta y finalmente vuelve a la bandeja.
 
 Hasta tres ventanas forman un arco. A partir de cuatro, las tarjetas se organizan en filas. Tab recorre los resultados. La aplicación adquiere miniaturas temporales por lotes y mantiene hasta tres capturas simultáneas. Las miniaturas se descartan al salir de la vista. Las minimizadas se identifican por aplicación y título, sin abrirlas ni iniciar su captura. Solo una acción confirmada puede restaurarlas. El historial conserva su estado anterior para deshacer. Siguen vigentes las exclusiones de privacidad y de ventanas auxiliares.
 
