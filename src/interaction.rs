@@ -78,7 +78,7 @@ impl Preview {
                 if self.visible() {
                     let _ = self.renderer.draw(&self.scene, &self.window);
                 }
-                self.window.set_minimized(true);
+                self.dismiss = true;
             }
             Err(msg) => self.interaction.notice = Some(msg),
         }

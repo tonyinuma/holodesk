@@ -440,7 +440,7 @@ fn toolbar(p: &mut Pixmap, font: &Font, bold: &Font, state: &Hud) {
                 51,
                 "Esc",
                 if state.query.is_empty() {
-                    "Volver"
+                    "Bandeja"
                 } else {
                     "Borrar búsqueda"
                 },
@@ -455,7 +455,7 @@ fn toolbar(p: &mut Pixmap, font: &Font, bold: &Font, state: &Hud) {
             (362, 76, "Rueda", "Zoom"),
             (580, 55, "F11", "Ventanas y búsqueda"),
             (966, 74, "Inicio", "Centrar"),
-            (1229, 51, "Esc", "Salir"),
+            (1229, 51, "Esc", "Bandeja"),
         ] {
             text(p, bold, (x, 850), 22., MINT, key);
             text(p, font, (x + offset, 850), 22., WHITE, label);

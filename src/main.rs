@@ -1,6 +1,7 @@
 #![cfg_attr(not(feature = "diagnostics"), windows_subsystem = "windows")]
 #![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 
+mod app;
 mod art;
 mod capture;
 mod controls;
@@ -12,6 +13,8 @@ mod layout;
 mod probe;
 mod render;
 mod scene;
+#[allow(unsafe_code)]
+mod tray;
 
 use controls::{Appearance, Slider};
 use glam::Vec2;
@@ -22,20 +25,18 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{
-    application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::ActiveEventLoop,
     keyboard::{Key, NamedKey},
     platform::windows::WindowAttributesExtWindows,
-    window::{CursorIcon, Fullscreen, Window, WindowId, WindowLevel},
+    window::{CursorIcon, Fullscreen, Window, WindowLevel},
 };
 
 const FRAME: Duration = Duration::from_millis(16);
 const SEARCH_DELAY: Duration = Duration::from_millis(125);
 const CAPTURE_INTERVAL: Duration = Duration::from_nanos(33_333_334);
-const TITLE: &str =
-    "HoloDesk  ·  Portable 0.4   |   F11 Ventanas y búsqueda   ·   Ctrl+Z Deshacer   ·   Esc Salir";
+const TITLE: &str = "HoloDesk  ·  Portable 0.5";
 
 #[derive(Default)]
 struct Sources {
@@ -69,12 +70,17 @@ struct Preview {
     appearance: Appearance,
     drag: Option<Slider>,
     next_capture: Instant,
+    dismiss: bool,
+    shortcut: tray::Shortcut,
+    #[cfg(feature = "diagnostics")]
+    synthetic: bool,
 }
 
 impl Preview {
     fn open(events: &ActiveEventLoop) -> Result<Self, String> {
         let attributes = Window::default_attributes()
             .with_title(TITLE)
+            .with_window_icon(tray::window_icon())
             .with_inner_size(LogicalSize::new(1120, 630))
             .with_min_inner_size(LogicalSize::new(640, 360))
             .with_visible(false)
@@ -104,6 +110,10 @@ impl Preview {
             appearance: Appearance::default(),
             drag: None,
             next_capture: Instant::now(),
+            dismiss: false,
+            shortcut: tray::Shortcut::Off,
+            #[cfg(feature = "diagnostics")]
+            synthetic: false,
         })
     }
 
@@ -116,6 +126,13 @@ impl Preview {
     fn refresh(&mut self) {
         self.interaction.reset();
         self.stop_capture();
+        #[cfg(feature = "diagnostics")]
+        if self.synthetic {
+            self.sources.search.entries.clear();
+            self.sources.targets.clear();
+            self.start_page(false);
+            return;
+        }
         self.sources.search.entries = capture::catalog(&self.sources.excluded);
         self.sources.targets = self.sources.search.results(&self.sources.excluded);
         self.sources.page = 0;
@@ -183,6 +200,13 @@ impl Preview {
     }
 
     fn status(&self) {
+        if !self.scene.overlay {
+            self.window.set_title(&format!(
+                "{TITLE}   |   {}   ·   F11 Ventanas   ·   Esc Bandeja   ·   Ctrl+Q Salir",
+                self.shortcut.label()
+            ));
+            return;
+        }
         self.window.set_title(&format!(
             "HoloDesk  ·  {}  ·  Resultados {}  ·  Activas {}  ·  Grupo {}/{}  ·  Cuadros {}  ·  F11 Volver",
             self.sources.search.profile.label(),
@@ -240,7 +264,7 @@ impl Preview {
             self.interaction.reset();
             self.scene = Scene::default();
             self.sync_controls();
-            self.window.set_title(TITLE);
+            self.status();
             self.window.set_window_level(WindowLevel::Normal);
             self.window.set_fullscreen(None);
         }
@@ -256,6 +280,10 @@ impl Preview {
     fn key(&mut self, key: Key<&str>, repeat: bool, events: &ActiveEventLoop) {
         let ctrl = self.interaction.modifiers.control_key();
         let live = self.scene.overlay;
+        if self.interaction.modifiers.alt_key() && key == Key::Named(NamedKey::F4) {
+            events.exit();
+            return;
+        }
         if self.interaction.modifiers.alt_key() || self.interaction.modifiers.super_key() {
             return;
         }
@@ -265,8 +293,8 @@ impl Preview {
             Key::Named(NamedKey::Escape) if live && !self.sources.search.query.is_empty() => {
                 self.clear_query()
             }
-            Key::Named(NamedKey::Escape) if self.scene.overlay => self.overlay(false),
-            Key::Named(NamedKey::Escape) => events.exit(),
+            Key::Named(NamedKey::Escape) => self.dismiss = true,
+            Key::Character("q" | "Q") if ctrl && !repeat => events.exit(),
             Key::Character("z" | "Z")
                 if ctrl && !repeat && !self.interaction.modifiers.shift_key() =>
             {
@@ -391,17 +419,18 @@ impl Preview {
         self.resize(PhysicalSize::new(960, 540));
         self.renderer.draw(&self.scene, &self.window)?;
         self.key(Key::Named(NamedKey::Escape), false, events);
-        if !events.exiting() || self.scene.selected != 1 {
+        if !self.dismiss || self.scene.selected != 1 {
             return Err("Falló la prueba de centrado o salida".into());
         }
         #[cfg(feature = "diagnostics")]
         println!("Navegación, pérdida de foco, centrado, redimensionado y Esc verificados");
+        events.exit();
         Ok(())
     }
 
     fn handle(&mut self, event: WindowEvent, events: &ActiveEventLoop) -> Result<(), String> {
         match event {
-            WindowEvent::CloseRequested => events.exit(),
+            WindowEvent::CloseRequested => self.dismiss = true,
             WindowEvent::Focused(false) => {
                 self.drag = None;
                 self.interaction.modifiers = Default::default();
@@ -488,114 +517,14 @@ impl Preview {
 
     fn visible(&self) -> bool {
         let size = self.window.inner_size();
-        !self.occluded
+        !self.dismiss
+            && !self.occluded
             && size.width > 0
             && size.height > 0
             && self.window.is_minimized() != Some(true)
     }
 }
 
-#[derive(Default)]
-struct App {
-    preview: Option<Preview>,
-    error: Option<String>,
-}
-
-impl ApplicationHandler for App {
-    fn resumed(&mut self, events: &ActiveEventLoop) {
-        if self.preview.is_some() {
-            return;
-        }
-        match Preview::open(events) {
-            Ok(mut preview) => {
-                #[cfg(feature = "diagnostics")]
-                if std::env::args_os().any(|a| a == "--test-layout") {
-                    self.error = layout::verify(&mut preview, events)
-                        .err()
-                        .map(str::to_owned);
-                    events.exit();
-                    return;
-                }
-                #[cfg(feature = "diagnostics")]
-                if std::env::args_os().any(|a| a == "--test-motion") {
-                    self.error = probe::run(&mut preview, events).err();
-                    events.exit();
-                    return;
-                }
-                if std::env::args_os().any(|a| a == "--self-test") {
-                    self.error = preview.self_test(events).err();
-                    events.exit();
-                    return;
-                }
-                preview.window.set_visible(true);
-                self.preview = Some(preview);
-            }
-            Err(e) => {
-                self.error = Some(e);
-                events.exit();
-            }
-        }
-    }
-
-    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if let Some(preview) = self.preview.as_mut() {
-            if let Err(e) = preview.handle(event, events) {
-                preview.window.set_visible(false);
-                self.error = Some(e);
-                events.exit();
-            }
-        }
-    }
-
-    fn exiting(&mut self, _: &ActiveEventLoop) {
-        if let Some(p) = self.preview.as_mut() {
-            p.stop_capture();
-        }
-    }
-
-    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        events.set_control_flow(ControlFlow::Wait);
-        let Some(p) = self.preview.as_mut() else {
-            return;
-        };
-        if !p.visible() || events.exiting() {
-            if p.scene.overlay {
-                p.overlay(false);
-            }
-            return;
-        }
-        if p.sources.pending.is_some_and(|t| Instant::now() >= t) && p.scene.overlay {
-            p.open_streams();
-        }
-        if p.sources.worker.is_some() && Instant::now() >= p.next_capture {
-            p.poll_capture();
-        }
-        let mut deadline = p
-            .sources
-            .worker
-            .as_ref()
-            .map(|_| p.next_capture)
-            .or(p.sources.pending);
-        if p.dirty {
-            let draw_at = p.last_frame + FRAME;
-            if Instant::now() >= draw_at {
-                p.window.request_redraw();
-            } else {
-                deadline = Some(deadline.map_or(draw_at, |t| t.min(draw_at)));
-            }
-        }
-        if let Some(next) = deadline {
-            events.set_control_flow(ControlFlow::WaitUntil(next));
-        }
-    }
-}
-
 fn main() -> Result<(), String> {
-    let events = EventLoop::new().map_err(|e| e.to_string())?;
-    let mut app = App::default();
-    events.run_app(&mut app).map_err(|e| e.to_string())?;
-    match app.error {
-        Some(e) => Err(e),
-        None => Ok(()),
-    }
+    app::run()
 }

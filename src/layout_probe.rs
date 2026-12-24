@@ -42,6 +42,7 @@ fn same(snapshot: &Snapshot) -> Result<()> {
 }
 
 fn prepare(p: &mut Preview, a: Target, b: Target) {
+    p.dismiss = false;
     p.scene.overlay = true;
     p.sources.targets = vec![a, b];
     p.scene.slots = [true, true, false];
@@ -133,6 +134,10 @@ pub(crate) fn verify(p: &mut Preview, events: &ActiveEventLoop) -> Result<()> {
         return Err("Confirmación incompleta");
     }
     p.key(Key::Named(NamedKey::Escape), false, events);
+    if !p.dismiss {
+        return Err("Esc no solicitó volver a la bandeja");
+    }
+    p.overlay(false);
     same(&original_a)?;
     same(&original_b)?;
     println!("Selección incompleta y cancelación sin movimientos verificadas.");
