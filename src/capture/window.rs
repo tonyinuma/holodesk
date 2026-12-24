@@ -92,13 +92,21 @@ impl Target {
         thread != 0 && thread == self.thread && pid == self.pid
     }
 
+    pub(crate) fn minimized(self) -> bool {
+        // SAFETY: only inspect an existing window with the recorded identity.
+        self.still_exists() && unsafe { IsIconic(self.hwnd()).as_bool() }
+    }
+
     pub(super) fn usable(self) -> bool {
+        self.listable() && !self.minimized()
+    }
+
+    pub(crate) fn listable(self) -> bool {
         let hwnd = self.hwnd();
         // SAFETY: no handle is dereferenced by us. Recheck the owner as a window
         // may have been closed and its numeric handle reused between frames.
         unsafe {
-            if !self.still_exists() || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool()
-            {
+            if !self.still_exists() || !IsWindowVisible(hwnd).as_bool() {
                 return false;
             }
             let mut cloaked = 0u32;
@@ -118,14 +126,18 @@ impl Target {
     }
 
     pub(crate) fn allowed(self) -> bool {
+        self.manageable() && !self.minimized()
+    }
+
+    pub(crate) fn manageable(self) -> bool {
         // Only the diagnostic fixture can construct a same-process target.
         // The catalog always rejects this process.
         #[cfg(feature = "diagnostics")]
         if self.pid == std::process::id() {
-            return self.usable();
+            return self.listable();
         }
         self.pid != std::process::id()
-            && self.usable()
+            && self.listable()
             && matches!(process_name(self.pid), Ok(Some(_)))
     }
 
@@ -161,7 +173,7 @@ fn candidate(hwnd: HWND, hidden: &[Target]) -> Option<Entry> {
             thread,
             pid,
         };
-        if hidden.contains(&target) || !target.usable() {
+        if hidden.contains(&target) || !target.listable() {
             return None;
         }
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
@@ -188,7 +200,7 @@ fn candidate(hwnd: HWND, hidden: &[Target]) -> Option<Entry> {
         }
         let mut r = RECT::default();
         GetWindowRect(hwnd, &mut r).ok()?;
-        if r.right.saturating_sub(r.left) < 180 || r.bottom.saturating_sub(r.top) < 110 {
+        if !target.minimized() && (r.right <= r.left || r.bottom <= r.top) {
             return None;
         }
         let exe = process_name(pid).ok()??;

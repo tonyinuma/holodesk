@@ -97,7 +97,7 @@ pub fn work_area(window: &Window) -> Result<RECT> {
 }
 
 fn check(target: Target) -> Result<u32> {
-    if !target.allowed() {
+    if !target.manageable() {
         return Err(MISSING);
     }
     let hwnd = target.hwnd();
@@ -189,9 +189,16 @@ fn tile(target: Target, desired: RECT) -> Result<()> {
     if check(target)? & WS_THICKFRAME.0 == 0 {
         return Err(REJECTED);
     }
-    // SAFETY: restore only if currently maximized. ShowWindow reports the
-    // previous visibility, so verify the resulting state explicitly.
+    // SAFETY: restore only a confirmed target after snapshotting its state.
+    // A window minimized from maximized may need a second restore.
+    // ShowWindow returns prior visibility, so verify the resulting state.
     unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+            if IsIconic(hwnd).as_bool() {
+                return Err(REJECTED);
+            }
+        }
         if IsZoomed(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
             let _ = DwmFlush();
@@ -249,13 +256,13 @@ fn maximize(target: Target) -> Result<()> {
     let style = check(target)?;
     // SAFETY: revalidated HWND, no child windows or fallback input injection.
     unsafe {
-        if !IsZoomed(hwnd).as_bool() {
+        if IsIconic(hwnd).as_bool() || !IsZoomed(hwnd).as_bool() {
             if style & WS_MAXIMIZEBOX.0 == 0 {
                 return Err(REJECTED);
             }
             let _ = ShowWindow(hwnd, SW_MAXIMIZE);
         }
-        if !IsZoomed(hwnd).as_bool() {
+        if IsIconic(hwnd).as_bool() || !IsZoomed(hwnd).as_bool() {
             return Err(REJECTED);
         }
     }
