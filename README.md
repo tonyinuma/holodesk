@@ -6,6 +6,8 @@ Si acabas de clonar el repositorio, sigue las [instrucciones de compilación](#c
 
 ## Instalador de prueba 0.6.0
 
+La [validación en Windows 11 Enterprise](https://github.com/tonyinuma/holodesk/actions/runs/51660424498) probó el mismo instalador x64 en una máquina temporal ARM64. Incluyó la cancelación, el uso del asistente, la retirada y la comprobación del cierre de sus procesos. El [informe de alcance y huellas](SPEC.md#windows-11-de-escritorio) indica las limitaciones de esta prueba.
+
 El instalador para Windows 11 x64 se llama `HoloDesk-Setup.exe`. El [flujo de pruebas de Windows](https://github.com/tonyinuma/holodesk/actions/workflows/installer.yml) conserva el instalador, su SHA-256 y el informe en el paquete `HoloDesk-Windows-x64` durante 14 días si finaliza correctamente. Descargar o extraer el paquete no instala HoloDesk. Este desarrollo aún no tiene firma comercial.
 
 | Elemento | Qué cambia |
