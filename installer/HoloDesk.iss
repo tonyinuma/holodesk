@@ -60,6 +60,9 @@ const
   Busy = 'Local\HoloDesk.Installed.Tray';
   ConfigHeader = '# HoloDesk preferences v1';
 
+var
+  HadStartup: Boolean;
+
 function Attributes(Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 
@@ -119,13 +122,20 @@ begin
     (CompareText(Hash, GetSHA256OfFile(Path)) = 0);
 end;
 
+function StartupMatches: Boolean;
+var
+  Value: String;
+begin
+  Result := RegQueryStringValue(HKCU, RunKey, 'HoloDesk', Value) and
+    (Value = '"' + BinaryPath + '"');
+end;
+
 function OwnStartup: Boolean;
 var
-  Value, Owner: String;
+  Owner: String;
 begin
   Result := RegQueryStringValue(HKCU, ProductKey, 'HDStartup', Owner) and
-    (Owner = '1') and RegQueryStringValue(HKCU, RunKey, 'HoloDesk', Value) and
-    (Value = '"' + BinaryPath + '"');
+    (Owner = '1') and StartupMatches;
 end;
 
 function EmptyFolder(Path: String): Boolean;
@@ -165,8 +175,10 @@ begin
   Result := 'Ya existe otro acceso HoloDesk en Inicio. No se sustituirá.';
   if FileExists(LinkPath) and not OwnedFile(LinkPath, 'HDLink') then Exit;
   Result := 'La entrada de inicio HoloDesk pertenece a otro programa. Desmarca el inicio con Windows.';
+  { Inno may replace the previous uninstall key during an upgrade. }
+  HadStartup := OwnStartup;
   if WizardIsTaskSelected('startup') and RegValueExists(HKCU, RunKey, 'HoloDesk') and
-    not OwnStartup then Exit;
+    not HadStartup then Exit;
   Result := '';
 end;
 
@@ -181,7 +193,7 @@ var
   WasOurs: Boolean;
 begin
   if CurStep <> ssPostInstall then Exit;
-  WasOurs := OwnStartup;
+  WasOurs := HadStartup and StartupMatches;
   Remember('HDBinary', GetSHA256OfFile(BinaryPath));
   Remember('HDLink', GetSHA256OfFile(LinkPath));
   if WizardIsTaskSelected('startup') then begin
@@ -193,7 +205,8 @@ begin
     end;
     Remember('HDStartup', '1');
   end else begin
-    if WasOurs then RegDeleteValue(HKCU, RunKey, 'HoloDesk');
+    if WasOurs and not RegDeleteValue(HKCU, RunKey, 'HoloDesk') then
+      RaiseException('No se pudo retirar el inicio automático de HoloDesk.');
     Remember('HDStartup', '0');
   end;
 end;

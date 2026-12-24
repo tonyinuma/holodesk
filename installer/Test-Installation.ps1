@@ -55,6 +55,11 @@ function Invoke-Package([string]$File, [string]$Options = '', [switch]$Reject) {
     if ($File -eq $uninstall -and !$Reject) {
         for ($i = 0; $i -lt 50 -and (Test-Path -LiteralPath $uninstall); $i++) { Start-Sleep -Milliseconds 100 }
     }
+    if (!$Reject -and $File -ne $uninstall) {
+        $record = Get-Item -LiteralPath $key
+        Write-Output "Setup $Options | selected=$($record.GetValue('Inno Setup: Selected Tasks')) | startup=$($record.GetValue('HDStartup'))"
+        Confirm-Condition ($record.GetValue('HDBinary') -eq $payload -and $record.GetValue('HDStartup') -in @('0','1')) 'Ownership recorded'
+    }
 }
 function Confirm-Installed([string]$Expected) {
     Confirm-Condition ((Get-FileHash -LiteralPath $binary).Hash -eq $payload) 'Installed executable matches the release payload'
@@ -117,7 +122,7 @@ $prefHash = (Get-FileHash -LiteralPath $config).Hash
 Invoke-Package $setup '/TASKS="startup"'
 Confirm-Installed $version
 Confirm-Condition ((Get-Startup) -ceq ('"' + $binary + '"')) 'Startup retained on upgrade'
-Invoke-Package $setup '/MERGETASKS="!startup"'
+Invoke-Package $setup '/TASKS="!startup"'
 Confirm-Installed $version
 Confirm-Condition ($null -eq (Get-Startup)) 'Explicit opt-out removes owned startup on reinstall'
 
