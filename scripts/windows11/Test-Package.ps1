@@ -140,4 +140,5 @@ Confirm-Installed
 Confirm-Check ($null -eq (Get-StartupValue)) 'Wizard defaults left startup disabled'
 Invoke-DialogTest Uninstall
 Confirm-Removed
+Confirm-Check (!(Get-Process -Name 'HoloDesk-Setup','HoloDesk-Setup.tmp','unins000','_unins.tmp' -ErrorAction SilentlyContinue)) 'All wizard and uninstall helper processes exited without forced cleanup'
 Confirm-Check (!(Test-Path -LiteralPath $root) -and !(Test-Path -LiteralPath $data) -and $null -eq (Get-StartupValue)) 'Interactive uninstall left no program, preferences or startup entry'

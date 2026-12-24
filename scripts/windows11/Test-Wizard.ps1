@@ -30,17 +30,28 @@ $steps = @()
 $lastState = ''
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $loader = Start-Process -FilePath $program -ArgumentList '/NORESTART' -PassThru -WindowStyle Hidden
-while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 35) {
+$helperProcess = $null
+$helperName = if ($Mode -eq 'Uninstall') { '_unins.tmp' } else { 'HoloDesk-Setup.tmp' }
+# The original uninstaller exits before its temporary copy shows the final OK.
+# Keep the direct child's process handle through that last dialog.
+while ($clock.Elapsed.TotalSeconds -lt 35) {
     Start-Sleep -Milliseconds 450
-    $owners = @($loader.Id)
-    $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($loader.Id)"
-    foreach ($child in $children) {
-        # Inno uses a different temporary helper during removal.
-        $helper = if ($Mode -eq 'Uninstall') { '_unins.tmp' } else { 'HoloDesk-Setup.tmp' }
-        if ($child.Name -eq $helper) {
-            $owners += [int]$child.ProcessId
+    $owners = @()
+    if (!$loader.HasExited) {
+        $owners += $loader.Id
+        if ($null -eq $helperProcess) {
+            $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($loader.Id)"
+            foreach ($child in $children) {
+                if ($child.Name -eq $helperName) {
+                    $helperProcess = [Diagnostics.Process]::GetProcessById([int]$child.ProcessId)
+                    $null = $helperProcess.Handle
+                    break
+                }
+            }
         }
     }
+    if ($null -ne $helperProcess -and !$helperProcess.HasExited) { $owners += $helperProcess.Id }
+    if (!$owners.Count) { break }
     $done = $false
     foreach ($id in $owners) {
         try { $buttons = [WizardButtons]::Read($id) }
@@ -76,7 +87,10 @@ while (!$loader.HasExited -and $clock.Elapsed.TotalSeconds -lt 35) {
         if ($done) { break }
     }
 }
-if (!$loader.HasExited) { throw "Wizard timeout in $Mode. Steps: $steps" }
+if (!$loader.HasExited -or $null -eq $helperProcess -or !$helperProcess.HasExited) {
+    throw "Wizard or its helper did not finish normally in $Mode. Steps: $steps"
+}
+Write-Host "Wizard $Mode and its helper have exited"
 if ($Mode -eq 'Cancel') {
     if ($loader.ExitCode -eq 0 -or $steps -notcontains 'Cancel') { throw 'Wizard did not cancel' }
 } elseif ($loader.ExitCode -ne 0) { throw "Unexpected $Mode exit: $($loader.ExitCode)" }
